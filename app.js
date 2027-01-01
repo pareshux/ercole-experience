@@ -5,6 +5,7 @@ import { vastuOf } from './vastu.js';
 import { makeCampus, BLOCKS, HERO, site } from './campus.js';
 import { SPOTS } from './amenities.js';
 import { MARKS } from './around.js';
+import { makeArrival } from './arrive.js';
 import { floorInfo, typesOf, penthouse } from './blocks.js';
 
 const $ = s => document.querySelector(s), V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, sstep = THREE.MathUtils.smoothstep;
@@ -127,7 +128,7 @@ const furnished = (b, f) => b === 'O' || (b === 'M' && f <= 10);
 // where to look at each tower from: x, height, z
 const FROM = { A: [-250, 95, 60], B: [60, 215, 205], C: [-60, 215, 205], D: [-190, 215, 60], E: [-190, 215, 60], F: [250, 110, 90], G: [-50, 215, -200], H: [40, 215, -200], I: [50, 110, 235], J: [-250, 100, 40], K: [250, 100, 50], L: [-90, 80, 270], M: [84, 26, -176], N: [-70, 40, -180], O: [-175, 62, 262], P: [-220, 120, 40] };
 const OUT = v => v === 'site' || v === 'block' || v === 'amen' || v === 'plan' || v === 'around' || v === 'ground', phone = () => innerWidth <= 760;
-function size() { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; frame(); }
+function size() { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; frame(); if (AR && AR.w !== w) { const [p, q] = poses(); landed(); cam.position.copy(p); orb.target.copy(q); } }
 function frame() { // keep the subject clear of the panel
   const w = innerWidth, h = innerHeight; cam.fov = eye() ? (w < h ? 78 : 64) : NEAR() ? (w < h ? 68 : 50) : 38; cam.near = eye() ? .32 : 2;
   if (eye()) cam.clearViewOffset(); else if (phone()) cam.setViewOffset(w, h, 0, h * (S.view === 'flat' && S.vastu ? .235 : .15), w, h); else cam.setViewOffset(w, h, Math.min(180, w * .14), 0, w, h); cam.updateProjectionMatrix(); poke(3);
@@ -151,6 +152,7 @@ function poses() {
 const blink = async fn => { if (calm) return fn(); $('#fade').style.opacity = 1; await new Promise(r => setTimeout(r, 290)); await fn(); requestAnimationFrame(() => requestAnimationFrame(() => { $('#fade').style.opacity = 0; })); };
 
 async function go(view, o = {}) {
+  landed(); unreal();
   const f1 = o.floor ?? S.floor, b1 = o.blk ?? S.blk; if (['floor', 'flat', 'walk', 'deck'].includes(view) && !furnished(b1, f1)) view = 'plan';
   if (!['flat', 'walk', 'deck'].includes(view)) o = { ...o, vastu: false };
   unhint(); const my = ++token, was = S.view, wasIn = eye(); Object.assign(S, o, { view }); if (inside()) seen.add(S.blk + '-' + no(S.floor, S.flat));
@@ -178,8 +180,8 @@ async function go(view, o = {}) {
 }
 function aim(dx, dz, pitch) { walk.yaw = Math.atan2(-dx, -dz); walk.pitch = pitch; }
 const k2 = h => (h || '').match(/^#[a-p]-\d{3,4}-/)?.[0]; // moving between rooms of one flat is not a new step back
-function hash() { const n = no(S.floor, S.flat), k = '#' + S.blk.toLowerCase(), h = { site: '', amen: S.spot ? '#amenity-' + S.spot : '#amenities', ground: '#walk-' + S.spot, around: '#around', block: k, plan: k + '-' + S.floor, floor: k + '-' + S.floor, flat: k + '-' + n + (S.vastu ? '-vastu' : ''), walk: `${k}-${n}-${S.room}`, deck: `${k}-${n}-deck` }[S.view]; if ((h || '') === location.hash) return; const same = (k2(h) && k2(h) === k2(location.hash)) || (/^#walk-/.test(h) && /^#walk-/.test(location.hash)); try { history[same || TOUR.on ? 'replaceState' : 'pushState'](null, '', h || location.pathname + location.search); } catch { } }
-function fromHash() { const am = location.hash.match(/^#amenit(?:ies|y-(\w+))$/); const gw = location.hash.match(/^#walk-(\w+)$/); if (gw && SPOTS.some(s => s[0] === gw[1])) return go('ground', { spot: gw[1] }); if (location.hash === '#around') return go('around', { mark: null }); if (am) return go('amen', { spot: SPOTS.some(s => s[0] === am[1]) ? am[1] : null }); const m = location.hash.match(/^#([a-p])(?:-(\d+))?(?:-(\w+))?$/); if (!m) return false; const blk = m[1].toUpperCase(), n = +m[2] || 0; if (!n) return go('block', { blk }); if (n <= 12) return go('floor', { blk, floor: n }); const floor = Math.floor(n / 100), flat = n % 100; if (floor < 1 || floor > 12 || flat < 1 || flat > 2) return false; if (m[3] === 'vastu') return go('flat', { blk, floor, flat, vastu: true, top: true }); return go(m[3] === 'deck' ? 'deck' : m[3] ? 'walk' : 'flat', { blk, floor, flat, room: m[3] || null }); }
+function hash() { const n = no(S.floor, S.flat), k = '#' + S.blk.toLowerCase(), h = { site: '', amen: S.spot ? '#amenity-' + S.spot : '#amenities', ground: '#walk-' + S.spot, around: '#around', block: k, plan: k + '-' + S.floor, floor: k + '-' + S.floor, flat: k + '-' + n + (S.vastu ? '-vastu' : ''), walk: `${k}-${n}-${S.real ? 'real' : S.room}`, deck: `${k}-${n}-deck` }[S.view]; if ((h || '') === location.hash) return; const same = (k2(h) && k2(h) === k2(location.hash)) || (/^#walk-/.test(h) && /^#walk-/.test(location.hash)); try { history[same || TOUR.on ? 'replaceState' : 'pushState'](null, '', h || location.pathname + location.search); } catch { } }
+function fromHash() { const am = location.hash.match(/^#amenit(?:ies|y-(\w+))$/); const gw = location.hash.match(/^#walk-(\w+)$/); if (gw && SPOTS.some(s => s[0] === gw[1])) return go('ground', { spot: gw[1] }); if (location.hash === '#around') return go('around', { mark: null }); if (am) return go('amen', { spot: SPOTS.some(s => s[0] === am[1]) ? am[1] : null }); const m = location.hash.match(/^#([a-p])(?:-(\d+))?(?:-(\w+))?$/); if (!m) return false; const blk = m[1].toUpperCase(), n = +m[2] || 0; if (!n) return go('block', { blk }); if (n <= 12) return go('floor', { blk, floor: n }); const floor = Math.floor(n / 100), flat = n % 100; if (floor < 1 || floor > 12 || flat < 1 || flat > 2) return false; if (m[3] === 'real') return go('walk', { blk, floor, flat, room: 'living' }).then(() => real(true)); if (m[3] === 'vastu') return go('flat', { blk, floor, flat, vastu: true, top: true }); return go(m[3] === 'deck' ? 'deck' : m[3] ? 'walk' : 'flat', { blk, floor, flat, room: m[3] || null, ...(m[3] ? {} : { vastu: false }) }); }
 
 // ---------- sizes: feet and inches as printed, or metres worked out from them
 const FT = /(\d+)'-(\d+)"|(\d+)'(?!-)/g, feet = (a, b, c) => c ? +c : +a + b / 12;
@@ -234,9 +236,10 @@ function ui() {
     P.querySelector('[data-vz]').onclick = () => go('flat', { vastu: true, top: true, pick: null, fast: 1 });
     on(P, '[data-a]', d => d.a === 'ask' ? ask() : go(d.a, { room: d.a === 'walk' ? 'living' : 'deck' })); on(P, '[data-r]', d => { if (S.pick === d.r) return go(d.r === 'deck' ? 'deck' : 'walk', { room: d.r }); S.pick = d.r; const y = P.scrollTop; ui(); P.scrollTop = y; pins(); dims(); toast('Tap again to walk into this room'); }); P.querySelector('[data-big]').onclick = () => bigPlan(I.file); segs(P); stepsOn(P);
   }
+  const rk = realKey(); $('#real').hidden = !rk; $('#real').textContent = S.real ? 'Walk freely' : 'Realistic view'; document.body.classList.toggle('real', !!S.real);
   if (inside()) {
     const rs = F(S.flat).rooms, r = rs.find(r => r[0] === S.room), dk = S.view === 'deck', top = S.blk === 'M' ? 10 : 12;
-    T.innerHTML = `<div class="top"><div><h2>${dk ? `Deck, floor ${S.floor}` : r1(r)}</h2><p>${dk ? seenFrom() : S.vastu && dirIn(r[0]) ? `${dirIn(r[0]).dir} of the flat. ${size2(r[2])}.` : `${size2(r[2])}, ${areaOf(r[2])}.`}</p></div><button class="x">Enquire</button></div>${dk ? stepper(`Floor ${S.floor}`) : ''}<div class="chips" ${dk ? 'style="margin-top:10px"' : ''}>${dk ? '' : `<button data-vz class="${S.vastu ? 'on' : ''}" aria-pressed="${!!S.vastu}">Vastu</button>`}${rs.map(q => `<button data-r="${q[0]}" class="${q[0] === S.room ? 'on' : ''}">${short(q)}</button>`).join('')}</div>${dk ? '<p class="osm">Map © OpenStreetMap contributors. Heights estimated, and some buildings are missing.</p>' : ''}`;
+    T.innerHTML = `<div class="top"><div><h2>${dk ? `Deck, floor ${S.floor}` : r1(r)}</h2><p>${dk ? seenFrom() : S.vastu && dirIn(r[0]) ? `${dirIn(r[0]).dir} of the flat. ${size2(r[2])}.` : `${size2(r[2])}, ${areaOf(r[2])}.${S.real ? ' Furniture is an example.' : ''}`}</p></div><button class="x">Enquire</button></div>${dk ? stepper(`Floor ${S.floor}`) : ''}<div class="chips" ${dk ? 'style="margin-top:10px"' : ''}>${dk ? '' : `<button data-vz class="${S.vastu ? 'on' : ''}" aria-pressed="${!!S.vastu}">Vastu</button>`}${rs.map(q => `<button data-r="${q[0]}" class="${q[0] === S.room ? 'on' : ''}">${short(q)}</button>`).join('')}</div>${dk ? '<p class="osm">Map © OpenStreetMap contributors. Heights estimated, and some buildings are missing.</p>' : ''}`;
     on(T, '.x', ask); T.querySelector('[data-vz]')?.addEventListener('click', () => { S.vastu = !S.vastu; ui(); pins(); dims(); poke(3); }); on(T, '[data-r]', d => go(d.r === 'deck' ? 'deck' : 'walk', { room: d.r, keep: 1 })); on(T, '.step button', d => go('deck', { floor: S.floor + +d.d, lift: 1 })); if (dk && S.floor >= top) T.querySelector('[data-d="1"]').disabled = true; const c = T.querySelector('.chips'), b = T.querySelector('.chips [data-r].on'); if (b) c.scrollLeft = b.offsetLeft - c.clientWidth / 2 + b.offsetWidth / 2;
   }
 }
@@ -291,7 +294,7 @@ function pins() {
   }
   if (S.view === 'around') { MARKS.forEach((m, i) => pin(V(m[2], m[4], m[3]), 'lm' + (i === S.mark ? ' on' : ''), m[0], () => go('around', { mark: i }), kmOf(m))); pin(V(-150, 175, -200), 'bl on', NICK, () => go('site')); }
   if (S.view === 'deck') for (const m of deckMarks().list) pin(V(m[2], m[4], m[3]), 'lm', m[0], null, kmOf(m));
-  if (inside() && !walk.path) for (const r of nextRooms()) pin(r.p, 'hop', r.t, () => go(r.id === 'deck' ? 'deck' : 'walk', { room: r.id, keep: 1 }));
+  if (inside() && !walk.path && !S.real) for (const r of nextRooms()) pin(r.p, 'hop', r.t, () => go(r.id === 'deck' ? 'deck' : 'walk', { room: r.id, keep: 1 }));
   if (ground() && !walk.path) for (const [s, d] of SPOTS.filter(s => s[0] !== S.spot).map(s => { const [x, z] = site(...s[3]); return [s, Math.hypot(x - cam.position.x, z - cam.position.z)]; }).sort((a, b) => a[1] - b[1]).slice(0, 5)) { const [x, z] = site(...s[3]); if (d < 330) pin(V(x, 8, z), 'hop', s[1], () => go('ground', { spot: s[0], keep: 1 }), S.metric ? Math.round(d * .3048) + ' m' : Math.round(d / 10) * 10 + ' ft'); }
   $('#pins').classList.toggle('mv', eye() && !!walk.path);
   if (S.view === 'amen') for (const s of SPOTS) if (s[0] !== S.spot) { const [x, z] = site(...s[3]); pin(V(x, 14, z), 'am', s[1], () => go('amen', { spot: s[0] })); }
@@ -339,7 +342,7 @@ const end = e => {
   if (!dn || e.pointerId !== dn.id) return; const tap = dn.m < 7; dn = null; if (!tap || e.type === 'pointercancel') return;
   if (S.view === 'site') { cast(e); let hit = null, bd = 1e9; for (const k in BLOCKS) { const [x, z, w, d] = boxOf(k); if (ray.ray.intersectBox(new THREE.Box3(V(x - w, 0, z - d), V(x + w, BASE + 12 * FH + 8, z + d)), hitV)) { const q = hitV.distanceTo(cam.position); if (q < bd) { bd = q; hit = k; } } } if (hit) go('block', { blk: hit }); return; } if (S.view === 'block') { const f = floorAt(e); if (f) { hover.visible = false; cv.style.cursor = ''; go('floor', { floor: f }); } return; }
   if (ground()) { cast(e); const N = camp.ground(), h = N.hit(ray.ray.origin, ray.ray.direction), p = h && N.path([cam.position.x, cam.position.z], h); if (p) { const q = p[p.length - 1]; mark.position.set(q[0], N.height(...q) + .12, q[1]); mark.visible = true; walk.path = p; walk.i = 1; walk.look = null; walk.free = true; $('#pins').classList.add('mv'); poke(); } return; }
-  if (inside()) { cast(e); const h = ray.intersectObjects([F(S.flat).group, ...camp.deckMeshes(S.blk, S.floor)], true).find(q => q.object.material.depthWrite !== false); if (!h || h.face.normal.y < .7 || h.point.y - floorY(S.floor) > .3) return; const f = F(S.flat), p = f.path([cam.position.x, cam.position.z], [h.point.x, h.point.z]); if (p) { mark.position.set(p[p.length - 1][0], floorY(S.floor) + .08, p[p.length - 1][1]); mark.visible = true; walk.path = p; walk.i = 1; walk.look = null; walk.free = true; $('#pins').classList.add('mv'); poke(); } }
+  if (S.real) return; if (inside()) { cast(e); const h = ray.intersectObjects([F(S.flat).group, ...camp.deckMeshes(S.blk, S.floor)], true).find(q => q.object.material.depthWrite !== false); if (!h || h.face.normal.y < .7 || h.point.y - floorY(S.floor) > .3) return; const f = F(S.flat), p = f.path([cam.position.x, cam.position.z], [h.point.x, h.point.z]); if (p) { mark.position.set(p[p.length - 1][0], floorY(S.floor) + .08, p[p.length - 1][1]); mark.visible = true; walk.path = p; walk.i = 1; walk.look = null; walk.free = true; $('#pins').classList.add('mv'); poke(); } }
 };
 cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 const keys = {}; addEventListener('keydown', e => { if (e.target.closest?.('textarea,input,dialog,#pad')) return; keys[e.key.toLowerCase()] = 1; if (eye() && /^arrow/i.test(e.key)) e.preventDefault(); poke(); }); addEventListener('keyup', e => { delete keys[e.key.toLowerCase()]; if (eye()) pins(); }); addEventListener('blur', () => { for (const k in keys) delete keys[k]; });
@@ -368,7 +371,7 @@ document.querySelectorAll('#pad button').forEach(b => { // hold to move
 const TAP = matchMedia('(pointer:coarse)').matches, told = new Set(); let ht;
 function hint(k, t) { if (told.has(k) || TOUR.on) return; told.add(k); clearTimeout(ht); $('#hint span').textContent = t; $('#hint').classList.add('on'); ht = setTimeout(unhint, 6000); }
 const unhint = () => { clearTimeout(ht); $('#hint').classList.remove('on'); }; addEventListener('pointerdown', unhint); addEventListener('keydown', unhint);
-const hints = () => { const t = TAP ? 'Swipe' : 'Drag'; if (eye()) hint(S.view === 'ground' ? 'out2' : 'in', `${t} to look around. Tap the ${ground() ? 'ground' : 'floor'} to walk.`); else if (S.view === 'site') hint('out', `${t} to turn the project. Tap a block to open it.`); };
+const hints = () => { if (S.real) return; const t = TAP ? 'Swipe' : 'Drag'; if (eye()) hint(S.view === 'ground' ? 'out2' : 'in', `${t} to look around. Tap the ${ground() ? 'ground' : 'floor'} to walk.`); else if (S.view === 'site') hint('out', `${t} to turn the project. Tap a block to open it.`); };
 const ic = { drag: '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>', walk: '<path d="M12 20V5M6 11l6-6 6 6"/>', dot: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/>', zoom: '<circle cx="11" cy="11" r="7"/><path d="m21 21-5-5M11 8v6M8 11h6"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>' };
 function help() {
   const t = TAP ? 'Swipe' : 'Drag', L = eye() ? [['drag', `${t} to look around`, 'Your view turns, as if you moved your head.'], ['walk', ground() ? 'Tap the ground to walk' : 'Tap the floor to walk', `Or hold the arrow buttons${TAP ? '' : ', or use the arrow keys'}.`], ['dot', ground() ? 'Tap a place name to go there' : 'Tap a room name to go there', 'The names also sit at the bottom of the screen.']] : [['drag', `${t} to turn the project`, 'Look at it from any side.'], ['zoom', TAP ? 'Pinch to zoom' : 'Scroll to zoom', 'Go closer to a building.'], ['menu', 'Use the menu at the bottom', 'It takes you to the flats, amenities and nearby places.']];
@@ -386,6 +389,32 @@ async function tour() {
 function endTour(home) { TOUR.on = null; document.body.classList.remove('touring'); $('#tour').hidden = true; if (home) { go('site', { spot: null }); toast('Now try it yourself'); } else { ui(); pins(); } }
 $('#tourX').onclick = () => endTour(false);
 
+// ---------- a room as a realistic 360° picture, rendered from the same plan; its centre looks north
+const REAL = { 'M-701-living': 'real-701-living' }, realKey = () => S.view === 'walk' ? REAL[`${S.blk}-${no(S.floor, S.flat)}-${S.room}`] : null;
+const realS = new THREE.Scene(), realM = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false, depthTest: false }), ball = new THREE.Mesh(new THREE.SphereGeometry(100, 96, 64).rotateY(Math.PI / 2).scale(-1, 1, 1), realM); realS.add(ball);
+async function real(onit) {
+  const k = realKey(); if (!k || onit === !!S.real) return; const my = ++token; unhint();
+  if (onit) {
+    toast('Opening the realistic view'); walk.path = null; mark.visible = false; let t; try { t = await new THREE.TextureLoader().loadAsync(`img/${k}${phone() || R.capabilities.maxTextureSize < 6144 ? '-s' : ''}.jpg`); } catch { return toast('The realistic view did not load. Please try again.'); }
+    if (my !== token) return t.dispose(); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; R.initTexture(t); $('#toast').classList.remove('on');
+    await blink(() => { if (my !== token) return t.dispose(); realM.map = t; realM.needsUpdate = true; S.real = true; unhint(); walk.look = null; walk.pitch = -.1; ui(); pins(); hash(); poke(3); });
+  } else await blink(() => { unreal(); ui(); pins(); hash(); poke(3); });
+}
+function unreal() { if (!S.real) return; S.real = false; realM.map?.dispose(); realM.map = null; realM.needsUpdate = true; }
+$('#real').onclick = () => real(!S.real);
+
+// ---------- arriving from above the clouds, on the first visit only
+let AR = null; const FLY = new URLSearchParams(location.search).has('fly'); // ?fly plays it every time
+function arrive(p, q, ms = 6800) {
+  const a = makeArrival(q, p, scene.fog.color); AR = { ...a, hor: skyU.hor.value.clone(), blue: skyU.hor.value.clone().lerp(new THREE.Color(0x8fbfe8), .75 * L.day), t0: 0, ms, p, q, n: 0, w: innerWidth }; scene.add(a.clouds); orb.enabled = false; document.body.classList.add('flying'); $('#skip').hidden = false; a.pose(0, cam.position); cam.lookAt(q); a.sort(cam.position); R.setPixelRatio(Math.min(devicePixelRatio, 1.5)); poke();
+  return new Promise(ok => { AR.ok = ok; });
+}
+function landed() {
+  if (!AR) return; const a = AR; AR = null; a.dispose(); skyU.hor.value.copy(a.hor); R.setPixelRatio(Math.min(devicePixelRatio, 2)); $('#mist').style.opacity = 0; $('#skip').hidden = true; document.body.classList.remove('flying'); cam.position.copy(a.p); orb.target.copy(a.q); orb.enabled = !eye(); haze(); orb.update(); pins(); poke(4); try { localStorage.setItem('arrived', 1); } catch { } a.ok();
+}
+$('#skip').onclick = landed;
+const firstVisit = () => { try { return FLY || !localStorage.getItem('arrived'); } catch { return true; } };
+
 // ---------- loop
 let last = performance.now();
 function roomHere() { // name the room you are standing in
@@ -394,9 +423,10 @@ function roomHere() { // name the room you are standing in
 function spotHere() { let b = null, bd = 75; for (const s of SPOTS) for (const q of [s[3], s[6]]) { const [x, z] = site(...q), d = Math.hypot(x - cam.position.x, z - cam.position.z); if (d < bd) { bd = d; b = s[0]; } } if (b && b !== S.spot) { S.spot = b; ui(); pins(); hash(); } } // name the amenity you are standing at
 function tick(now) {
   requestAnimationFrame(tick); const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (TR.on) { const k = Math.min(1, (now - TR.t0) / TR.ms), e = k < .5 ? 4 * k ** 3 : 1 - ((-2 * k + 2) ** 3) / 2; cam.position.lerpVectors(TR.p0, TR.p1, e); orb.target.lerpVectors(TR.q0, TR.q1, e); cam.lookAt(orb.target); if (k === 1) { TR.on = false; orb.enabled = !eye(); } poke(); }
+  if (AR) { AR.t0 ||= now + 500; const k = clamp((now - AR.t0) / AR.ms, 0, 1), e = AR.pose(k, cam.position); cam.lookAt(AR.q); if (!(AR.n++ % 6)) AR.sort(cam.position); const w = 1 - sstep(e, .55, .95); skyU.hor.value.copy(AR.hor).lerp(AR.blue, w); scene.fog.near = lerp(3500, 9000, w); scene.fog.far = lerp(26000, 46000, w); $('#mist').style.opacity = (AR.mist(cam.position.y) * .92).toFixed(3); poke(); if (k === 1) landed(); }
+  else if (TR.on) { const k = Math.min(1, (now - TR.t0) / TR.ms), e = k < .5 ? 4 * k ** 3 : 1 - ((-2 * k + 2) ** 3) / 2; cam.position.lerpVectors(TR.p0, TR.p1, e); orb.target.lerpVectors(TR.q0, TR.q1, e); cam.lookAt(orb.target); if (k === 1) { TR.on = false; orb.enabled = !eye(); } poke(); }
   else if (eye()) {
-    const out = ground(), f = out ? camp.ground() : F(S.flat), pace = out ? 10 : 6.5, fw = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), sd = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), tn = (keys.arrowleft ? 1 : 0) - (keys.arrowright ? 1 : 0);
+    const out = ground(), f = out ? camp.ground() : F(S.flat), pace = out ? 10 : 6.5, fw = S.real ? 0 : (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), sd = S.real ? 0 : (keys.d ? 1 : 0) - (keys.a ? 1 : 0), tn = (keys.arrowleft ? 1 : 0) - (keys.arrowright ? 1 : 0);
     if (tn) { walk.yaw += tn * dt * 1.7; poke(); }
     if (fw || sd) { walk.path = null; mark.visible = false; const s = Math.sin(walk.yaw), c = Math.cos(walk.yaw), x = cam.position.x + (-s * fw + c * sd) * dt * pace, z = cam.position.z + (-c * fw - s * sd) * dt * pace; if (f.free(x, cam.position.z, cam.position.x, cam.position.z)) cam.position.x = x; if (f.free(cam.position.x, z, cam.position.x, cam.position.z)) cam.position.z = z; out ? spotHere() : roomHere(); poke(); }
     if (walk.path) {
@@ -409,7 +439,7 @@ function tick(now) {
     if (out) { const y = f.height(cam.position.x, cam.position.z) + 5.4, d = y - cam.position.y; if (Math.abs(d) > .005) { cam.position.y += d * Math.min(1, dt * 9); poke(); } if (Math.hypot(cam.position.x - sun.target.position.x, cam.position.z - sun.target.position.z) > 70) aimSun(); }
     cam.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ');
   } else orb.update();
-  if (dirty > 0) { dirty--; dome.position.copy(cam.position); R.render(scene, cam); placePins(); const d = cam.getWorldDirection(tv); $('#needle').setAttribute('transform', `rotate(${(-Math.atan2(d.x, -d.z) * 180 / Math.PI).toFixed(1)})`); }
+  if (dirty > 0) { dirty--; dome.position.copy(cam.position); ball.position.copy(cam.position); R.render(S.real ? realS : scene, cam); placePins(); const d = cam.getWorldDirection(tv); $('#needle').setAttribute('transform', `rotate(${(-Math.atan2(d.x, -d.z) * 180 / Math.PI).toFixed(1)})`); }
 }
 function turn(a, k) { let d = (a - walk.yaw) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; walk.yaw += d * Math.min(1, k); return d; }
 
@@ -419,8 +449,9 @@ const pic = u => new Promise((ok, no) => new THREE.TextureLoader().load(`img/${u
 Promise.all(['site', 'map-in', 'map-near', 'map-far'].map(pic)).then(async ([a, inn, near, wide]) => {
   bar(60); await new Promise(r => setTimeout(r, 30));
   camp = makeCampus({ site: a, inn, near, far: wide }); scene.add(camp.root); size(); light(); const [p, q, mn, mx] = poses(); cam.position.copy(p); orb.target.copy(q); orb.minDistance = mn; orb.maxDistance = mx; ui(); pins(); bar(90);
-  requestAnimationFrame(tick); await fromHash(); if (S.view === 'site' && !calm) { cam.position.copy(p).multiplyScalar(1.35); fly(p, q, 2400); }
-  setTimeout(() => { bar(100); $('#load').style.opacity = 0; setTimeout(() => { $('#load').hidden = true; hints(); }, 600); }, 200); window.__ready = 1; setTimeout(async () => { if (!flats.M1) { await getFlat('M', 1); await getFlat('M', 2); light(); } }, 2500); // have the first flat ready
+  const fl = !location.hash && !calm && firstVisit(); let up = Promise.resolve();
+  if (fl) up = arrive(p.clone(), q.clone(), 6800); requestAnimationFrame(tick); await fromHash(); if (S.view === 'site' && !calm && !fl) { cam.position.copy(p).multiplyScalar(1.35); fly(p, q, 2400); }
+  setTimeout(() => { bar(100); $('#load').style.opacity = 0; setTimeout(() => { $('#load').hidden = true; up.then(hints); }, 600); }, 200); window.__ready = 1; await up; setTimeout(async () => { if (!flats.M1) { await getFlat('M', 1); await getFlat('M', 2); light(); } }, 2500); // have the first flat ready
 }).catch(e => { console.error(e); fail('The site plan did not load. Check the connection and reload the page.'); });
 addEventListener('resize', size); addEventListener('hashchange', () => { if (!location.hash) go('site', { spot: null }); else fromHash(); });
-if (location.hostname === '127.0.0.1') window.__d = { S, go, cam, walk, flats, L, light, R, poke, orb, camp: () => camp };
+if (location.hostname === '127.0.0.1') window.__d = { S, go, cam, walk, flats, L, light, R, poke, orb, camp: () => camp, ar: () => AR };

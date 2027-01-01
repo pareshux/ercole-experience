@@ -101,6 +101,8 @@ dialog::backdrop{background:#2927258c}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
+#mist{position:fixed;inset:0;background:#f1f5f8;opacity:0;pointer-events:none}#skip{position:fixed;z-index:4;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);height:48px;padding:0 26px;font-weight:500}body.flying header,body.flying #tabs,body.flying #panel,body.flying #pins{display:none!important}
+#real{position:fixed;left:20px;bottom:250px;height:48px;padding:0 20px;font-weight:600;background:var(--wine);color:#fff}body.real #pad,body.real #bSun{display:none!important}body.flying #real,body.touring #real{display:none}
 /* ---- wayfinding */
 svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#compass svg{stroke:none}
 .tools button svg,#tabs svg,#pad svg,#back svg,#hint svg,#help svg{width:22px;height:22px;flex:none;display:block}
@@ -126,7 +128,7 @@ body.touring #tabs,body.touring #panel,body.touring #strip,body.touring #pad,bod
  #tabs{left:0;right:0;bottom:0;transform:none;border-radius:0;padding:4px 4px calc(4px + env(safe-area-inset-bottom));box-shadow:0 -1px 0 var(--line);gap:0}#tabs button{flex:1;flex-direction:column;justify-content:center;gap:3px;padding:0;height:54px;font-size:12px}
  #panel{bottom:calc(62px + env(safe-area-inset-bottom));max-height:45%}#strip{left:0;right:0;width:auto;transform:none;bottom:calc(62px + env(safe-area-inset-bottom))}
  .tools button{width:46px;padding:0;justify-content:center}.tools button span{display:none}#where{padding:5px 14px;max-width:none}
- #pad{right:12px;bottom:232px;grid-template-columns:repeat(3,48px);gap:5px}#pad button{height:48px;background:#fffefbe6}#pad.deck{bottom:318px}
+ #real{left:12px;bottom:232px}#pad{right:12px;bottom:232px;grid-template-columns:repeat(3,48px);gap:5px}#pad button{height:48px;background:#fffefbe6}#pad.deck{bottom:318px}
  #tour{bottom:8px}#tour b{font-size:17px}#tour .close{padding:0 12px}
 }
 @media(max-height:560px){#pad{bottom:190px}}
@@ -144,7 +146,7 @@ body.touring #tabs,body.touring #panel,body.touring #strip,body.touring #pad,bod
 <input id="time" type="range" min="360" max="1230" step="10" value="770" aria-label="Time of day"><div class="when"><button data-m="480">Morning</button><button data-m="770">Noon</button><button data-m="1050">Evening</button><button data-m="1200">Night</button></div><div class="seg"><button id="sW" class="on">Winter sun</button><button id="sS">Summer sun</button></div></section>
 <section id="panel" class="card" aria-live="polite"></section>
 <section id="strip" class="card"></section>
-<div id="fade"></div><div id="toast" role="status"></div>
+<button id="real" class="card" hidden>Realistic view</button><div id="mist"></div><button id="skip" class="card" hidden>Skip</button><div id="fade"></div><div id="toast" role="status"></div>
 <dialog id="am"><header><h2>Amenities</h2><button class="close" data-x>Close</button></header><div class="shots" id="shots"></div><div class="list" id="alist"></div></dialog>
 <dialog id="big"><header><h2 id="bigT">Floor plan</h2><button class="close" data-x>Close</button></header><div id="bigwrap"><img id="bigimg" alt="Floor plan"></div><p>Tap the plan to zoom in, then drag. Sizes are in feet and inches.</p></dialog>
 <dialog id="ask"><h2 id="askT">Enquire</h2><p style="color:var(--soft);margin-top:8px">Copy this message or send it on WhatsApp to a contact you choose.</p><textarea id="msg" aria-label="Enquiry message"></textarea>
