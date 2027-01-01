@@ -55,7 +55,7 @@ function light() {
 }
 function aimSun() {
   if (L.alt !== undefined) haze();
-  const [bx, bz] = centre(S.blk), w = S.view === 'around' ? 'site' : S.view === 'amen' ? (S.spot ? 'spot' : 'site') : S.view === 'plan' ? 'block' : S.view, r = w === 'spot' ? 170 : w === 'site' ? 470 : w === 'block' ? 150 : inside() ? 50 : 125, c = w === 'spot' ? V(site(...spot()[3])[0], 0, site(...spot()[3])[1]) : w === 'site' ? V(-60, 0, -190) : w === 'block' ? V(bx, 60, bz) : V(bx, floorY(S.floor) + 4, bz), s = sun.shadow.camera;
+  const [bx, bz] = centre(S.blk), w = S.view === 'around' ? 'site' : ground() ? 'spot' : S.view === 'amen' ? (S.spot ? 'spot' : 'site') : S.view === 'plan' ? 'block' : S.view, r = w === 'spot' ? 170 : w === 'site' ? 470 : w === 'block' ? 150 : inside() ? 50 : 125, c = ground() ? cam.position.clone().setY(0) : w === 'spot' ? V(site(...spot()[3])[0], 0, site(...spot()[3])[1]) : w === 'site' ? V(-60, 0, -190) : w === 'block' ? V(bx, 60, bz) : V(bx, floorY(S.floor) + 4, bz), s = sun.shadow.camera;
   sun.target.position.copy(c); sun.position.copy(c).addScaledVector(L.dir, 1100); s.left = s.bottom = -r; s.right = s.top = r; s.near = 100; s.far = 1900; s.updateProjectionMatrix(); sun.shadow.normalBias = w === 'site' ? 1 : w === 'block' || w === 'spot' ? .3 : inside() ? .06 : .12; sun.shadow.radius = w === 'site' ? 1.5 : 2.5; R.shadowMap.needsUpdate = true; poke(3);
 }
 
@@ -120,16 +120,16 @@ function navGrid(f, v, b, floor) {
 
 // ---------- state
 const S = { view: 'site', blk: 'M', metric: false, top: false, floor: 7, flat: 1, room: null, spot: null }; let camp = null, seen = new Set(), token = 0;
-const TOUR = { on: null }, TR = { on: false }, walk = { path: null, yaw: 0, pitch: 0, look: null }, inside = () => S.view === 'walk' || S.view === 'deck';
+const TOUR = { on: null }, TR = { on: false }, walk = { path: null, yaw: 0, pitch: 0, look: null }, inside = () => S.view === 'walk' || S.view === 'deck', ground = () => S.view === 'ground', eye = () => inside() || ground();
 const centre = b => { if (HERO[b] !== undefined) return [HERO[b], 0]; const q = BLOCKS[b][0], x0 = Math.min(...q.map(t => t[0])), y0 = Math.min(...q.map(t => t[1])), x1 = Math.max(...q.map(t => t[2])), y1 = Math.max(...q.map(t => t[3])); return site((x0 + x1) / 2, (y0 + y1) / 2); };
 const furnished = (b, f) => b === 'O' || (b === 'M' && f <= 10);
 // where to look at each tower from: x, height, z
 const FROM = { A: [-250, 95, 60], B: [60, 215, 205], C: [-60, 215, 205], D: [-190, 215, 60], E: [-190, 215, 60], F: [250, 110, 90], G: [-50, 215, -200], H: [40, 215, -200], I: [50, 110, 235], J: [-250, 100, 40], K: [250, 100, 50], L: [-90, 80, 270], M: [84, 26, -176], N: [-70, 40, -180], O: [-175, 62, 262], P: [-220, 120, 40] };
-const OUT = v => v === 'site' || v === 'block' || v === 'amen' || v === 'plan' || v === 'around', phone = () => innerWidth <= 760;
+const OUT = v => v === 'site' || v === 'block' || v === 'amen' || v === 'plan' || v === 'around' || v === 'ground', phone = () => innerWidth <= 760;
 function size() { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; frame(); }
 function frame() { // keep the subject clear of the panel
-  const w = innerWidth, h = innerHeight; cam.fov = inside() ? (w < h ? 82 : 64) : NEAR() ? (w < h ? 68 : 50) : 38; cam.near = inside() ? .32 : 2;
-  if (inside()) cam.clearViewOffset(); else if (phone()) cam.setViewOffset(w, h, 0, h * .15, w, h); else cam.setViewOffset(w, h, Math.min(180, w * .14), 0, w, h); cam.updateProjectionMatrix(); poke(3);
+  const w = innerWidth, h = innerHeight; cam.fov = eye() ? (w < h ? 78 : 64) : NEAR() ? (w < h ? 68 : 50) : 38; cam.near = eye() ? .32 : 2;
+  if (eye()) cam.clearViewOffset(); else if (phone()) cam.setViewOffset(w, h, 0, h * .15, w, h); else cam.setViewOffset(w, h, Math.min(180, w * .14), 0, w, h); cam.updateProjectionMatrix(); poke(3);
 }
 function fly(pos, tgt, ms = 1500) { orb.enabled = false; if (calm) ms = 1; Object.assign(TR, { on: true, t0: performance.now(), ms, p0: cam.position.clone(), q0: orb.target.clone(), p1: pos, q1: tgt }); poke(); }
 const fit = d => { const a = innerWidth / innerHeight; return d * (a < 1 ? Math.min(2.1, 1.02 / a) : a < 1.3 ? 1.15 : 1); };
@@ -151,7 +151,7 @@ const blink = async fn => { if (calm) return fn(); $('#fade').style.opacity = 1;
 
 async function go(view, o = {}) {
   const f1 = o.floor ?? S.floor, b1 = o.blk ?? S.blk; if (['floor', 'flat', 'walk', 'deck'].includes(view) && !furnished(b1, f1)) view = 'plan';
-  unhint(); const my = ++token, was = S.view, wasIn = inside(); Object.assign(S, o, { view }); if (inside()) seen.add(S.blk + '-' + no(S.floor, S.flat));
+  unhint(); const my = ++token, was = S.view, wasIn = eye(); Object.assign(S, o, { view }); if (inside()) seen.add(S.blk + '-' + no(S.floor, S.flat));
   if (!OUT(view) && !(F(1) && F(2))) { toast('Opening the flat'); await new Promise(r => setTimeout(r, 30)); await getFlat(S.blk, 1); await getFlat(S.blk, 2); light(); if (my !== token) return; $('#toast').classList.remove('on'); }
   const nowIn = inside(); if (!OUT(view)) for (const v of [1, 2]) F(v).setFloor(S.floor);
   const set = () => {
@@ -165,14 +165,19 @@ async function go(view, o = {}) {
     walk.path = null; const put = () => { set(); orb.enabled = false; TR.on = false; frame(); cam.position.set(P[0], floorY(S.floor) + 5.2, P[1]); aim(lk[0] - P[0], lk[1] - P[1], view === 'deck' ? -.3 : -.12); pins(); poke(3); };
     if (o.lift) return put(); await blink(put); setTimeout(hints, 500); return;
   }
+  if (view === 'ground') {
+    if (!S.spot) S.spot = 'pool'; const N = camp.ground(), s = spot(), P = N.snap(...site(...s[6])), lk = site(s[3][0], s[3][1]);
+    if (was === 'ground' && o.keep && !calm) { const p = N.path([cam.position.x, cam.position.z], P); let l = 0; for (let i = 1; p && i < p.length; i++) l += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (p && l < 330) { walk.free = false; set(); walk.path = p; walk.i = 1; walk.look = lk; $('#pins').classList.add('mv'); frame(); return; } } // too far on foot: step across
+    await blink(() => { walk.path = null; orb.enabled = false; TR.on = false; cam.position.set(P[0], N.height(...P) + 5.4, P[1]); set(); frame(); aim(lk[0] - P[0], lk[1] - P[1], -.05); pins(); poke(3); }); setTimeout(hints, 500); return;
+  }
   walk.path = null; const [p, t, mn, mx] = poses(), move = () => { set(); frame(); orb.minDistance = mn; orb.maxDistance = mx; orb.maxPolarAngle = view === 'floor' || view === 'flat' ? 1.15 : 1.5; orb.minAzimuthAngle = S.top && !OUT(view) ? 0 : -Infinity; orb.maxAzimuthAngle = S.top && !OUT(view) ? 0 : Infinity; };
   if (wasIn) await blink(() => { move(); cam.up.set(0, 1, 0); cam.position.copy(p); orb.target.copy(t); orb.enabled = true; TR.on = false; orb.update(); });
   else { move(); fly(p, t, o.fast ? 700 : 1500); }
 }
 function aim(dx, dz, pitch) { walk.yaw = Math.atan2(-dx, -dz); walk.pitch = pitch; }
 const k2 = h => (h || '').match(/^#[a-p]-\d{3,4}-/)?.[0]; // moving between rooms of one flat is not a new step back
-function hash() { const n = no(S.floor, S.flat), k = '#' + S.blk.toLowerCase(), h = { site: '', amen: S.spot ? '#amenity-' + S.spot : '#amenities', around: '#around', block: k, plan: k + '-' + S.floor, floor: k + '-' + S.floor, flat: k + '-' + n, walk: `${k}-${n}-${S.room}`, deck: `${k}-${n}-deck` }[S.view]; if ((h || '') === location.hash) return; const same = k2(h) && k2(h) === k2(location.hash); try { history[same || TOUR.on ? 'replaceState' : 'pushState'](null, '', h || location.pathname + location.search); } catch { } }
-function fromHash() { const am = location.hash.match(/^#amenit(?:ies|y-(\w+))$/); if (location.hash === '#around') return go('around', { mark: null }); if (am) return go('amen', { spot: SPOTS.some(s => s[0] === am[1]) ? am[1] : null }); const m = location.hash.match(/^#([a-p])(?:-(\d+))?(?:-(\w+))?$/); if (!m) return false; const blk = m[1].toUpperCase(), n = +m[2] || 0; if (!n) return go('block', { blk }); if (n <= 12) return go('floor', { blk, floor: n }); const floor = Math.floor(n / 100), flat = n % 100; if (floor < 1 || floor > 12 || flat < 1 || flat > 2) return false; return go(m[3] === 'deck' ? 'deck' : m[3] ? 'walk' : 'flat', { blk, floor, flat, room: m[3] || null }); }
+function hash() { const n = no(S.floor, S.flat), k = '#' + S.blk.toLowerCase(), h = { site: '', amen: S.spot ? '#amenity-' + S.spot : '#amenities', ground: '#walk-' + S.spot, around: '#around', block: k, plan: k + '-' + S.floor, floor: k + '-' + S.floor, flat: k + '-' + n, walk: `${k}-${n}-${S.room}`, deck: `${k}-${n}-deck` }[S.view]; if ((h || '') === location.hash) return; const same = (k2(h) && k2(h) === k2(location.hash)) || (/^#walk-/.test(h) && /^#walk-/.test(location.hash)); try { history[same || TOUR.on ? 'replaceState' : 'pushState'](null, '', h || location.pathname + location.search); } catch { } }
+function fromHash() { const am = location.hash.match(/^#amenit(?:ies|y-(\w+))$/); const gw = location.hash.match(/^#walk-(\w+)$/); if (gw && SPOTS.some(s => s[0] === gw[1])) return go('ground', { spot: gw[1] }); if (location.hash === '#around') return go('around', { mark: null }); if (am) return go('amen', { spot: SPOTS.some(s => s[0] === am[1]) ? am[1] : null }); const m = location.hash.match(/^#([a-p])(?:-(\d+))?(?:-(\w+))?$/); if (!m) return false; const blk = m[1].toUpperCase(), n = +m[2] || 0; if (!n) return go('block', { blk }); if (n <= 12) return go('floor', { blk, floor: n }); const floor = Math.floor(n / 100), flat = n % 100; if (floor < 1 || floor > 12 || flat < 1 || flat > 2) return false; return go(m[3] === 'deck' ? 'deck' : m[3] ? 'walk' : 'flat', { blk, floor, flat, room: m[3] || null }); }
 
 // ---------- sizes: feet and inches as printed, or metres worked out from them
 const FT = /(\d+)'-(\d+)"|(\d+)'(?!-)/g, feet = (a, b, c) => c ? +c : +a + b / 12;
@@ -189,8 +194,8 @@ function dims() { // measuring lines on the floor of the cutaway
 // ---------- panels
 const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content; }, on = (r, s, f) => r.querySelectorAll(s).forEach(b => b.addEventListener('click', () => f(b.dataset)));
 function amenUI(P) {
-  const s = spot(); if (!s) { P.innerHTML = `<h1>Amenities</h1><p>Tap a place to fly there.</p><div class="rooms">${SPOTS.map(q => `<button data-s="${q[0]}">${q[1]}</button>`).join('')}</div>${SAMPLE ? '' : '<button class="go alt">All amenities and photos</button>'}`; if (!SAMPLE) P.querySelector('.go').onclick = gallery; return on(P, '[data-s]', d => go('amen', { spot: d.s })); }
-  const i = SPOTS.indexOf(s), n = SPOTS.length; P.innerHTML = `<h1>${s[1]}</h1>${s[5] && !SAMPLE ? `<img class="shot" src="img/${s[5]}.jpg" alt="${s[1]}, artist’s impression">` : ''}<p>${s[2]}</p><div class="two" style="margin-top:6px"><button class="go alt" data-s="${SPOTS[(i + n - 1) % n][0]}">Previous</button><button class="go alt" data-s="${SPOTS[(i + 1) % n][0]}">Next</button></div><p class="fine">${s[5] && !SAMPLE ? 'Image is an artist’s impression. ' : ''}Position is from the ground plan. Equipment is illustrative.</p>`; on(P, '[data-s]', d => go('amen', { spot: d.s }));
+  const s = spot(); if (!s) { P.innerHTML = `<h1>Amenities</h1><p>Walk around at eye level, or tap a place to see it from above.</p><button class="go" data-w="pool">Walk through the amenities</button><div class="rooms">${SPOTS.map(q => `<button data-s="${q[0]}">${q[1]}</button>`).join('')}</div>${SAMPLE ? '' : '<button class="go alt">All amenities and photos</button>'}`; if (!SAMPLE) P.querySelector('.go.alt').onclick = gallery; on(P, '[data-w]', d => go('ground', { spot: d.w })); return on(P, '[data-s]', d => go('amen', { spot: d.s })); }
+  const i = SPOTS.indexOf(s), n = SPOTS.length; P.innerHTML = `<h1>${s[1]}</h1>${s[5] && !SAMPLE ? `<img class="shot" src="img/${s[5]}.jpg" alt="${s[1]}, artist’s impression">` : ''}<p>${s[2]}</p><button class="go" data-w="${s[0]}">Walk around here</button><div class="two" style="margin-top:6px"><button class="go alt" data-s="${SPOTS[(i + n - 1) % n][0]}">Previous</button><button class="go alt" data-s="${SPOTS[(i + 1) % n][0]}">Next</button></div><p class="fine">${s[5] && !SAMPLE ? 'Image is an artist’s impression. ' : ''}Position is from the ground plan. Equipment is illustrative.</p>`; on(P, '[data-w]', d => go('ground', { spot: d.w })); on(P, '[data-s]', d => go('amen', { spot: d.s }));
 }
 const stat = (f, v) => booked(f, v) ? '<span class="st no">Booked</span>' : '<span class="st">Available</span>';
 const stepper = t => `<div class="step"><button data-d="-1" aria-label="One floor down" ${S.floor === 1 ? 'disabled' : ''}>−</button><div>${t}</div><button data-d="1" aria-label="One floor up" ${S.floor === 12 ? 'disabled' : ''}>+</button></div>`;
@@ -202,10 +207,11 @@ const planImg = i => `<button class="planimg" aria-label="Open the floor plan"><
 function ui() {
   const n = no(S.floor, S.flat), P = $('#panel'), T = $('#strip'), fl = S.view === 'plan' ? 'floor' : S.view, lv = ['site', 'block', 'floor', 'flat', 'in'].indexOf(inside() ? 'in' : fl), I = floorInfo(S.blk, S.floor);
   place();
-  P.hidden = inside(); T.style.display = inside() ? 'block' : 'none'; $('#pad').style.display = inside() ? 'grid' : 'none'; $('#pad').className = S.view === 'deck' ? 'deck' : ''; P.scrollTop = 0;
+  P.hidden = eye(); T.style.display = eye() ? 'block' : 'none'; $('#pad').style.display = eye() ? 'grid' : 'none'; $('#pad').className = S.view === 'deck' ? 'deck' : ''; P.scrollTop = 0;
   if (S.view === 'site') { P.innerHTML = `<h1>${NAME}</h1><p>See your home before it is built.</p><button class="go" data-go="walk">Walk inside a flat</button><div class="two"><button class="go alt" data-go="pick">Choose a flat</button><button class="go alt" data-go="tour">Guided tour</button></div><p class="fine">${SAMPLE ? 'A sample by Mindbox Tech.' : 'A concept by Mindbox Tech. Not affiliated with Avadh Group.'}</p>`; on(P, '[data-go]', d => d.go === 'tour' ? tour() : tab(d.go)); }
   if (S.view === 'around') { const m = MARKS[S.mark]; P.innerHTML = `<h1>${m ? m[0] : 'What is nearby'}</h1><p>${m ? `${kmOf(m)} ${dirOf(m[2] + 150, m[3] + 200)} of the project, in a straight line.` : 'The real area around the plot. Tap a place to look towards it.'}</p><div class="rooms sizes">${MARKS.map((q, i) => [q, i]).sort((a, b) => far(a[0]) - far(b[0])).map(([q, i]) => `<button data-m="${i}" class="${i === S.mark ? 'on' : ''}"><i>${q[0]}</i><span>${kmOf(q)}<small>${dirOf(q[2] + 150, q[3] + 200)}</small></span></button>`).join('')}</div><p class="fine">${NOTE}</p>`; on(P, '[data-m]', d => go('around', { mark: +d.m })); }
   if (S.view === 'amen') amenUI(P);
+  if (ground()) { const s = spot(); T.innerHTML = `<div class="top"><div><h2>${s[1]}</h2><p>${s[2]}</p></div><button class="x up">From above</button></div><div class="chips">${SPOTS.map(q => `<button data-s="${q[0]}" class="${q === s ? 'on' : ''}">${q[1]}</button>`).join('')}</div>`; on(T, '.x', () => go('amen', { spot: S.spot })); on(T, '[data-s]', d => go('ground', { spot: d.s, keep: 1 })); const c = T.querySelector('.chips'), b = T.querySelector('.chips .on'); c.scrollLeft = b.offsetLeft - c.clientWidth / 2 + b.offsetWidth / 2; }
   if (S.view === 'block') {
     const h = HERO[S.blk] !== undefined, t = typesOf(S.blk).sort(), list = t.length > 1 ? t.slice(0, -1).join(', ') + ' and ' + t.at(-1) : t[0], chip = b => `<button data-b="${b}" class="${b === S.blk ? 'on' : ''}">Block ${b}</button>`;
     P.innerHTML = `${steps(1)}<h2>Which floor?</h2><p>${h ? 'Pick a number, or tap the building.' : 'Pick a number to see its plan and sizes.'} Block ${S.blk} has ${list} flats.</p>${floorBtns()}${S.blk === 'M' ? '<p class="fine">Floors 11 and 12 open as plans.</p>' : ''}<p class="lab">Blocks you can walk through</p><div class="chips">${['M', 'O'].map(chip).join('')}</div><p class="lab">Blocks with floor plans only</p><div class="chips">${Object.keys(BLOCKS).filter(b => HERO[b] === undefined).sort().map(chip).join('')}</div>`; on(P, '.floors button', d => go('floor', { floor: +d.f })); on(P, '[data-b]', d => go('block', { blk: d.b })); stepsOn(P); P.querySelectorAll('.chips .on').forEach(b => { b.parentNode.scrollLeft = b.offsetLeft - 60; });
@@ -276,7 +282,8 @@ function pins() {
   if (S.view === 'around') { MARKS.forEach((m, i) => pin(V(m[2], m[4], m[3]), 'lm' + (i === S.mark ? ' on' : ''), m[0], () => go('around', { mark: i }), kmOf(m))); pin(V(-150, 175, -200), 'bl on', NICK, () => go('site')); }
   if (S.view === 'deck') for (const m of deckMarks().list) pin(V(m[2], m[4], m[3]), 'lm', m[0], null, kmOf(m));
   if (inside() && !walk.path) for (const r of nextRooms()) pin(r.p, 'hop', r.t, () => go(r.id === 'deck' ? 'deck' : 'walk', { room: r.id, keep: 1 }));
-  $('#pins').classList.toggle('mv', inside() && !!walk.path);
+  if (ground() && !walk.path) for (const [s, d] of SPOTS.filter(s => s[0] !== S.spot).map(s => { const [x, z] = site(...s[3]); return [s, Math.hypot(x - cam.position.x, z - cam.position.z)]; }).sort((a, b) => a[1] - b[1]).slice(0, 5)) { const [x, z] = site(...s[3]); if (d < 330) pin(V(x, 8, z), 'hop', s[1], () => go('ground', { spot: s[0], keep: 1 }), S.metric ? Math.round(d * .3048) + ' m' : Math.round(d / 10) * 10 + ' ft'); }
+  $('#pins').classList.toggle('mv', eye() && !!walk.path);
   if (S.view === 'amen') for (const s of SPOTS) if (s[0] !== S.spot) { const [x, z] = site(...s[3]); pin(V(x, 14, z), 'am', s[1], () => go('amen', { spot: s[0] })); }
   if (S.view === 'floor') for (const v of [1, 2]) { const [x, z] = at(v, 700, 700); pin(V(x, floorY(S.floor) + 10, z), 'bl on', no(S.floor, v), () => go('flat', { flat: v, pick: null })); }
   if (S.view === 'flat') for (const r of F(S.flat).rooms) { if (r[0] === 'bath1' && phone() && S.pick !== 'bath1') continue; const [x, z] = at(S.flat, ...r[3]); pin(V(x, floorY(S.floor) + 1, z), 'rm' + (S.pick === r[0] ? ' on' : ''), phone() ? short(r).replace('bedroom', 'bed') : short(r), () => go(r[0] === 'deck' ? 'deck' : 'walk', { room: r[0] }), r[0] === 'deck' && r[2].length > 14 ? size2(r[2].split(/,| and/)[0]) : size2(r[2])); }
@@ -310,25 +317,26 @@ const boxOf = b => { const [x, z] = centre(b), h = HERO[b] !== undefined ? [46, 
 const cast = e => { const r = R.domElement.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(ndc, cam); };
 const floorAt = e => { cast(e); const [x, z, w, d] = boxOf(S.blk); return ray.ray.intersectBox(new THREE.Box3(V(x - w, BASE, z - d), V(x + w, BASE + 12 * FH, z + d)), hitV) ? clamp(Math.floor((hitV.y - BASE) / FH) + 1, 1, 12) : 0; };
 let dn = null; const cv = R.domElement;
-cv.addEventListener('pointerdown', e => { if (dn) return; dn = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, m: 0, id: e.pointerId }; if (inside()) { cv.setPointerCapture(e.pointerId); walk.look = null; } });
+cv.addEventListener('pointerdown', e => { if (dn) return; dn = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, m: 0, id: e.pointerId }; if (eye()) { cv.setPointerCapture(e.pointerId); walk.look = null; } });
 cv.addEventListener('pointermove', e => {
-  if (dn && e.pointerId === dn.id) { dn.m = Math.max(dn.m, Math.hypot(e.clientX - dn.x, e.clientY - dn.y)); if (inside()) { const k = cam.fov / innerHeight * Math.PI / 180 * 1.15; walk.yaw += (e.clientX - dn.lx) * k; walk.pitch = clamp(walk.pitch + (e.clientY - dn.ly) * k, -1.2, 1.1); poke(); } dn.lx = e.clientX; dn.ly = e.clientY; }
+  if (dn && e.pointerId === dn.id) { dn.m = Math.max(dn.m, Math.hypot(e.clientX - dn.x, e.clientY - dn.y)); if (eye()) { const k = cam.fov / innerHeight * Math.PI / 180 * 1.15; walk.yaw += (e.clientX - dn.lx) * k; walk.pitch = clamp(walk.pitch + (e.clientY - dn.ly) * k, -1.2, 1.1); poke(); } dn.lx = e.clientX; dn.ly = e.clientY; }
   else if ((S.view === 'block') && e.pointerType === 'mouse') { const f = floorAt(e); if (hover.visible !== !!f || hover.f !== f) { hover.visible = !!f; hover.f = f; sizeHover(f); cv.style.cursor = f ? 'pointer' : ''; poke(); } }
 });
 const end = e => {
   if (!dn || e.pointerId !== dn.id) return; const tap = dn.m < 7; dn = null; if (!tap || e.type === 'pointercancel') return;
   if (S.view === 'site') { cast(e); let hit = null, bd = 1e9; for (const k in BLOCKS) { const [x, z, w, d] = boxOf(k); if (ray.ray.intersectBox(new THREE.Box3(V(x - w, 0, z - d), V(x + w, BASE + 12 * FH + 8, z + d)), hitV)) { const q = hitV.distanceTo(cam.position); if (q < bd) { bd = q; hit = k; } } } if (hit) go('block', { blk: hit }); return; } if (S.view === 'block') { const f = floorAt(e); if (f) { hover.visible = false; cv.style.cursor = ''; go('floor', { floor: f }); } return; }
+  if (ground()) { cast(e); const N = camp.ground(), h = N.hit(ray.ray.origin, ray.ray.direction), p = h && N.path([cam.position.x, cam.position.z], h); if (p) { const q = p[p.length - 1]; mark.position.set(q[0], N.height(...q) + .12, q[1]); mark.visible = true; walk.path = p; walk.i = 1; walk.look = null; walk.free = true; $('#pins').classList.add('mv'); poke(); } return; }
   if (inside()) { cast(e); const h = ray.intersectObjects([F(S.flat).group, ...camp.deckMeshes(S.blk, S.floor)], true).find(q => q.object.material.depthWrite !== false); if (!h || h.face.normal.y < .7 || h.point.y - floorY(S.floor) > .3) return; const f = F(S.flat), p = f.path([cam.position.x, cam.position.z], [h.point.x, h.point.z]); if (p) { mark.position.set(p[p.length - 1][0], floorY(S.floor) + .08, p[p.length - 1][1]); mark.visible = true; walk.path = p; walk.i = 1; walk.look = null; walk.free = true; $('#pins').classList.add('mv'); poke(); } }
 };
 cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-const keys = {}; addEventListener('keydown', e => { if (e.target.closest?.('textarea,input,dialog,#pad')) return; keys[e.key.toLowerCase()] = 1; if (inside() && /^arrow/i.test(e.key)) e.preventDefault(); poke(); }); addEventListener('keyup', e => { delete keys[e.key.toLowerCase()]; if (inside()) pins(); }); addEventListener('blur', () => { for (const k in keys) delete keys[k]; });
+const keys = {}; addEventListener('keydown', e => { if (e.target.closest?.('textarea,input,dialog,#pad')) return; keys[e.key.toLowerCase()] = 1; if (eye() && /^arrow/i.test(e.key)) e.preventDefault(); poke(); }); addEventListener('keyup', e => { delete keys[e.key.toLowerCase()]; if (eye()) pins(); }); addEventListener('blur', () => { for (const k in keys) delete keys[k]; });
 
 // ---------- finding your way: title, back, main menu, walk buttons, hints, tour
-const UP = () => inside() ? ['flat'] : S.view === 'flat' ? ['floor'] : S.view === 'floor' || S.view === 'plan' ? ['block'] : S.view === 'amen' && S.spot ? ['amen', { spot: null }] : S.view === 'around' && MARKS[S.mark] ? ['around', { mark: null }] : S.view === 'site' ? null : ['site', { spot: null }];
+const UP = () => ground() ? ['amen'] : inside() ? ['flat'] : S.view === 'flat' ? ['floor'] : S.view === 'floor' || S.view === 'plan' ? ['block'] : S.view === 'amen' && S.spot ? ['amen', { spot: null }] : S.view === 'around' && MARKS[S.mark] ? ['around', { mark: null }] : S.view === 'site' ? null : ['site', { spot: null }];
 function place() {
-  const n = no(S.floor, S.flat), v = S.view, t = v === 'site' ? [NICK] : v === 'block' ? ['Block ' + S.blk] : v === 'floor' || v === 'plan' ? ['Floor ' + S.floor, 'Block ' + S.blk] : v === 'flat' ? ['Flat ' + n, 'Block ' + S.blk] : inside() ? ['Inside flat ' + n, `Floor ${S.floor}, Block ${S.blk}`] : v === 'amen' ? ['Amenities', spot()?.[1]] : ['Nearby', MARKS[S.mark]?.[0]];
+  const n = no(S.floor, S.flat), v = S.view, t = v === 'site' ? [NICK] : v === 'block' ? ['Block ' + S.blk] : v === 'floor' || v === 'plan' ? ['Floor ' + S.floor, 'Block ' + S.blk] : v === 'flat' ? ['Flat ' + n, 'Block ' + S.blk] : inside() ? ['Inside flat ' + n, `Floor ${S.floor}, Block ${S.blk}`] : v === 'ground' ? ['Walking outside', spot()[1]] : v === 'amen' ? ['Amenities', spot()?.[1]] : ['Nearby', MARKS[S.mark]?.[0]];
   $('#here').textContent = t[0]; $('#sub').textContent = t[1] || ''; $('#back').hidden = !UP();
-  const k = inside() ? 'walk' : v === 'site' || v === 'amen' || v === 'around' ? v : 'pick'; document.querySelectorAll('#tabs button').forEach(b => { const o = b.dataset.t === k; b.className = o ? 'on' : ''; o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  const k = inside() ? 'walk' : v === 'ground' ? 'amen' : v === 'site' || v === 'amen' || v === 'around' ? v : 'pick'; document.querySelectorAll('#tabs button').forEach(b => { const o = b.dataset.t === k; b.className = o ? 'on' : ''; o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
 }
 $('#back').onclick = () => { const u = UP(); if (u) go(...u); };
 function tab(k) {
@@ -340,21 +348,21 @@ on(document, '#tabs button', d => tab(d.t));
 const STEP = [['block', 'Block'], ['floor', 'Floor'], ['flat', 'Flat']];
 const steps = n => `<div class="steps">${STEP.map(([k, t], i) => `<button data-k="${k}" class="${i + 1 < n || (n === 3 && i === 2) ? 'done' : ''} ${(n === 1 ? 1 : n === 2 ? 2 : 9) === i ? 'on' : ''}" ${i >= n ? 'disabled' : ''}><small>${t}</small>${i === 0 ? S.blk : i === 1 ? (n > 1 ? S.floor : 'Choose') : n > 2 ? no(S.floor, S.flat) : 'Choose'}</button>`).join('')}</div>`, stepsOn = P => on(P, '.steps button', d => d.k !== S.view && go(d.k));
 document.querySelectorAll('#pad button').forEach(b => { // hold to move
-  const k = b.dataset.key, off = () => { if (!keys[k]) return; delete keys[k]; b.classList.remove('hold'); if (inside()) pins(); };
+  const k = b.dataset.key, off = () => { if (!keys[k]) return; delete keys[k]; b.classList.remove('hold'); if (eye()) pins(); };
   b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); walk.look = null; walk.path = null; keys[k] = 1; b.classList.add('hold'); poke(); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, off); b.addEventListener('contextmenu', e => e.preventDefault());
   b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); keys[k] = 1; poke(); } }); b.addEventListener('keyup', off); b.addEventListener('blur', off);
 });
 const TAP = matchMedia('(pointer:coarse)').matches, told = new Set(); let ht;
 function hint(k, t) { if (told.has(k) || TOUR.on) return; told.add(k); clearTimeout(ht); $('#hint span').textContent = t; $('#hint').classList.add('on'); ht = setTimeout(unhint, 6000); }
 const unhint = () => { clearTimeout(ht); $('#hint').classList.remove('on'); }; addEventListener('pointerdown', unhint); addEventListener('keydown', unhint);
-const hints = () => { const t = TAP ? 'Swipe' : 'Drag'; if (inside()) hint('in', `${t} to look around. Tap the floor to walk.`); else if (S.view === 'site') hint('out', `${t} to turn the project. Tap a block to open it.`); };
+const hints = () => { const t = TAP ? 'Swipe' : 'Drag'; if (eye()) hint(S.view === 'ground' ? 'out2' : 'in', `${t} to look around. Tap the ${ground() ? 'ground' : 'floor'} to walk.`); else if (S.view === 'site') hint('out', `${t} to turn the project. Tap a block to open it.`); };
 const ic = { drag: '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>', walk: '<path d="M12 20V5M6 11l6-6 6 6"/>', dot: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/>', zoom: '<circle cx="11" cy="11" r="7"/><path d="m21 21-5-5M11 8v6M8 11h6"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>' };
 function help() {
-  const t = TAP ? 'Swipe' : 'Drag', L = inside() ? [['drag', `${t} to look around`, 'Your view turns, as if you moved your head.'], ['walk', 'Tap the floor to walk', `Or hold the arrow buttons${TAP ? '' : ', or use the arrow keys'}.`], ['dot', 'Tap a room name to go there', 'Room names also sit at the bottom of the screen.']] : [['drag', `${t} to turn the project`, 'Look at it from any side.'], ['zoom', TAP ? 'Pinch to zoom' : 'Scroll to zoom', 'Go closer to a building.'], ['menu', 'Use the menu at the bottom', 'It takes you to the flats, amenities and nearby places.']];
-  $('#helpT').textContent = inside() ? 'Moving around the flat' : 'How to look around'; $('#helpL').innerHTML = L.map(([i, b, s]) => `<li><span><svg viewBox="0 0 24 24" aria-hidden="true">${ic[i]}</svg></span><div><b>${b}</b><small>${s}</small></div></li>`).join(''); unhint(); $('#help').showModal();
+  const t = TAP ? 'Swipe' : 'Drag', L = eye() ? [['drag', `${t} to look around`, 'Your view turns, as if you moved your head.'], ['walk', ground() ? 'Tap the ground to walk' : 'Tap the floor to walk', `Or hold the arrow buttons${TAP ? '' : ', or use the arrow keys'}.`], ['dot', ground() ? 'Tap a place name to go there' : 'Tap a room name to go there', 'The names also sit at the bottom of the screen.']] : [['drag', `${t} to turn the project`, 'Look at it from any side.'], ['zoom', TAP ? 'Pinch to zoom' : 'Scroll to zoom', 'Go closer to a building.'], ['menu', 'Use the menu at the bottom', 'It takes you to the flats, amenities and nearby places.']];
+  $('#helpT').textContent = ground() ? 'Walking outside' : inside() ? 'Moving around the flat' : 'How to look around'; $('#helpL').innerHTML = L.map(([i, b, s]) => `<li><span><svg viewBox="0 0 24 24" aria-hidden="true">${ic[i]}</svg></span><div><b>${b}</b><small>${s}</small></div></li>`).join(''); unhint(); $('#help').showModal();
 }
 $('#bHelp').onclick = help; $('#helpTour').onclick = () => { $('#help').close(); tour(); };
-const TRIP = [['site', {}, 'This is the whole project.', 5], ['block', { blk: 'M' }, 'Pick any floor of a building.', 4.5], ['flat', { blk: 'M', floor: 7, flat: 1, pick: null, top: false }, 'See the full layout of a flat.', 5], ['walk', { room: 'living' }, 'Then walk inside. This is the living room.', 5], ['walk', { room: 'kitchen', keep: 1 }, 'Walk through to the kitchen.', 6], ['walk', { room: 'bed1', keep: 1 }, 'The main bedroom.', 7], ['deck', { room: 'deck' }, 'Step out and check the view.', 5.5], ['amen', { spot: 'pool' }, 'Visit the pool and other amenities.', 5], ['around', { mark: null }, 'And see what is nearby.', 5]];
+const TRIP = [['site', {}, 'This is the whole project.', 5], ['block', { blk: 'M' }, 'Pick any floor of a building.', 4.5], ['flat', { blk: 'M', floor: 7, flat: 1, pick: null, top: false }, 'See the full layout of a flat.', 5], ['walk', { room: 'living' }, 'Then walk inside. This is the living room.', 5], ['walk', { room: 'kitchen', keep: 1 }, 'Walk through to the kitchen.', 6], ['walk', { room: 'bed1', keep: 1 }, 'The main bedroom.', 7], ['deck', { room: 'deck' }, 'Step out and check the view.', 5.5], ['amen', { spot: 'pool' }, 'Visit the pool and other amenities.', 4.5], ['ground', { spot: 'pool' }, 'Walk around them too. This is the pool deck.', 5], ['ground', { spot: 'screen', keep: 1 }, 'The play lawn, with a screen for film evenings.', 6], ['around', { mark: null }, 'And see what is nearby.', 5]];
 async function tour() {
   const my = TOUR.on = {}; unhint(); $('#sun').style.display = 'none'; $('#bSun').setAttribute('aria-expanded', false); document.body.classList.add('touring'); $('#tour').hidden = false;
   for (const [i, [v, o, t, s]] of TRIP.entries()) {
@@ -370,20 +378,22 @@ let last = performance.now();
 function roomHere() { // name the room you are standing in
   const f = F(S.flat); let b = null, bd = 1e9; for (const r of f.rooms) for (const q of [r[3], r[4]]) { const [x, z] = at(S.flat, ...q), d = Math.hypot(x - cam.position.x, z - cam.position.z); if (d < bd) { bd = d; b = r[0]; } } if (b !== S.room && bd < 7) { S.room = b; S.view = b === 'deck' ? 'deck' : 'walk'; ui(); pins(); hash(); }
 }
+function spotHere() { let b = null, bd = 75; for (const s of SPOTS) for (const q of [s[3], s[6]]) { const [x, z] = site(...q), d = Math.hypot(x - cam.position.x, z - cam.position.z); if (d < bd) { bd = d; b = s[0]; } } if (b && b !== S.spot) { S.spot = b; ui(); pins(); hash(); } } // name the amenity you are standing at
 function tick(now) {
   requestAnimationFrame(tick); const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (TR.on) { const k = Math.min(1, (now - TR.t0) / TR.ms), e = k < .5 ? 4 * k ** 3 : 1 - ((-2 * k + 2) ** 3) / 2; cam.position.lerpVectors(TR.p0, TR.p1, e); orb.target.lerpVectors(TR.q0, TR.q1, e); cam.lookAt(orb.target); if (k === 1) { TR.on = false; orb.enabled = !inside(); } poke(); }
-  else if (inside()) {
-    const f = F(S.flat), fw = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), sd = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), tn = (keys.arrowleft ? 1 : 0) - (keys.arrowright ? 1 : 0);
+  if (TR.on) { const k = Math.min(1, (now - TR.t0) / TR.ms), e = k < .5 ? 4 * k ** 3 : 1 - ((-2 * k + 2) ** 3) / 2; cam.position.lerpVectors(TR.p0, TR.p1, e); orb.target.lerpVectors(TR.q0, TR.q1, e); cam.lookAt(orb.target); if (k === 1) { TR.on = false; orb.enabled = !eye(); } poke(); }
+  else if (eye()) {
+    const out = ground(), f = out ? camp.ground() : F(S.flat), pace = out ? 10 : 6.5, fw = (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), sd = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), tn = (keys.arrowleft ? 1 : 0) - (keys.arrowright ? 1 : 0);
     if (tn) { walk.yaw += tn * dt * 1.7; poke(); }
-    if (fw || sd) { walk.path = null; mark.visible = false; const s = Math.sin(walk.yaw), c = Math.cos(walk.yaw), x = cam.position.x + (-s * fw + c * sd) * dt * 6.5, z = cam.position.z + (-c * fw - s * sd) * dt * 6.5; if (f.free(x, cam.position.z)) cam.position.x = x; if (f.free(cam.position.x, z)) cam.position.z = z; roomHere(); poke(); }
+    if (fw || sd) { walk.path = null; mark.visible = false; const s = Math.sin(walk.yaw), c = Math.cos(walk.yaw), x = cam.position.x + (-s * fw + c * sd) * dt * pace, z = cam.position.z + (-c * fw - s * sd) * dt * pace; if (f.free(x, cam.position.z, cam.position.x, cam.position.z)) cam.position.x = x; if (f.free(cam.position.x, z, cam.position.x, cam.position.z)) cam.position.z = z; out ? spotHere() : roomHere(); poke(); }
     if (walk.path) {
-      const q = walk.path[walk.i]; if (!q) { walk.path = null; mark.visible = false; if (walk.free) { walk.free = false; roomHere(); } pins(); }
+      const q = walk.path[walk.i]; if (!q) { walk.path = null; mark.visible = false; if (walk.free) { walk.free = false; out ? spotHere() : roomHere(); } pins(); }
       else {
-        const dx = q[0] - cam.position.x, dz = q[1] - cam.position.z, d = Math.hypot(dx, dz), sp = dt * 9; if (d <= sp) { cam.position.x = q[0]; cam.position.z = q[1]; walk.i++; } else { cam.position.x += dx / d * sp; cam.position.z += dz / d * sp; }
+        const dx = q[0] - cam.position.x, dz = q[1] - cam.position.z, d = Math.hypot(dx, dz), sp = dt * (out ? (walk.free ? 15 : 26) : 9); if (d <= sp) { cam.position.x = q[0]; cam.position.z = q[1]; walk.i++; } else { cam.position.x += dx / d * sp; cam.position.z += dz / d * sp; }
         if (!dn && !walk.free && d > .3) turn(Math.atan2(-dx, -dz), dt * 4.5);
       } poke();
-    } else if (walk.look && !dn) { const a = Math.atan2(-(walk.look[0] - cam.position.x), -(walk.look[1] - cam.position.z)); if (Math.abs(turn(a, dt * 4)) < .01) walk.look = null; walk.pitch += ((S.view === 'deck' ? -.3 : -.12) - walk.pitch) * dt * 3; poke(); }
+    } else if (walk.look && !dn) { const a = Math.atan2(-(walk.look[0] - cam.position.x), -(walk.look[1] - cam.position.z)); if (Math.abs(turn(a, dt * 4)) < .01) walk.look = null; walk.pitch += ((S.view === 'deck' ? -.3 : out ? -.05 : -.12) - walk.pitch) * dt * 3; poke(); }
+    if (out) { const y = f.height(cam.position.x, cam.position.z) + 5.4, d = y - cam.position.y; if (Math.abs(d) > .005) { cam.position.y += d * Math.min(1, dt * 9); poke(); } if (Math.hypot(cam.position.x - sun.target.position.x, cam.position.z - sun.target.position.z) > 70) aimSun(); }
     cam.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ');
   } else orb.update();
   if (dirty > 0) { dirty--; dome.position.copy(cam.position); R.render(scene, cam); placePins(); const d = cam.getWorldDirection(tv); $('#needle').setAttribute('transform', `rotate(${(-Math.atan2(d.x, -d.z) * 180 / Math.PI).toFixed(1)})`); }
@@ -400,4 +410,4 @@ Promise.all(['site', 'map-in', 'map-near', 'map-far'].map(pic)).then(async ([a, 
   setTimeout(() => { bar(100); $('#load').style.opacity = 0; setTimeout(() => { $('#load').hidden = true; hints(); }, 600); }, 200); window.__ready = 1; setTimeout(async () => { if (!flats.M1) { await getFlat('M', 1); await getFlat('M', 2); light(); } }, 2500); // have the first flat ready
 }).catch(e => { console.error(e); fail('The site plan did not load. Check the connection and reload the page.'); });
 addEventListener('resize', size); addEventListener('hashchange', () => { if (!location.hash) go('site', { spot: null }); else fromHash(); });
-if (location.hostname === '127.0.0.1') window.__d = { S, go, cam, walk, flats, L, light, R, poke, orb };
+if (location.hostname === '127.0.0.1') window.__d = { S, go, cam, walk, flats, L, light, R, poke, orb, camp: () => camp };

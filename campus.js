@@ -7,6 +7,7 @@ import { toLocal, FH, BASE, CEIL, floorY } from './plan.js';
 import { buildWing, boxG, TOP } from './tower.js';
 import { DECKS } from './blocks.js';
 import { makeAround } from './around.js';
+import { makeGround } from './ground.js';
 
 export const K = .472, site = (px, py) => [(px - 1270) * K, (py - 1284.5) * K];
 export const HERO = { M: (770 - 1270) * K, O: 0 }; // blocks with furnished flats, and their centre's x in feet
@@ -38,11 +39,13 @@ function facade() { // recessed glazing with curtains: 2 bays x 4 floors, one ba
 
 export function makeCampus(tex) {
   const root = new THREE.Group(), std = (c, r = .85, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...o });
+  const solids = []; // what you can stand on or bump into when walking the grounds
   const night = []; // materials whose emissive follows the evening
   const add = (g, m, cast = true, recv = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = recv; root.add(o); return o; };
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = (x, y, z) => new THREE.Vector3(x, y, z), up = V(0, 1, 0);
 
-  const detail = m => { m.onBeforeCompile = q => { q.vertexShader = 'varying vec3 vW;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;'); q.fragmentShader = 'varying vec3 vW;float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}\n' + q.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nfloat gr=smoothstep(.02,.12,diffuseColor.g-max(diffuseColor.r,diffuseColor.b));float fd=1.-smoothstep(150.,520.,length(vW-cameraPosition));float nn=ns(vW.xz*1.7)*.5+ns(vW.xz*5.)*.5;diffuseColor.rgb*=mix(1.,.72+nn*.56,fd*(.35+.65*gr));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.86,.9,.8),gr);'); }; return m; };
+  // the site drawing is the ground; close to the eye it gives way to grass, brick and paving
+  const detail = m => { m.onBeforeCompile = q => { q.vertexShader = 'varying vec3 vW;\n' + q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;'); q.fragmentShader = 'varying vec3 vW;float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}\n' + q.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nfloat gr=smoothstep(.02,.12,diffuseColor.g-max(diffuseColor.r,diffuseColor.b));float fd=1.-smoothstep(150.,520.,length(vW-cameraPosition));float nn=ns(vW.xz*1.7)*.5+ns(vW.xz*5.)*.5;diffuseColor.rgb*=mix(1.,.72+nn*.56,fd*(.35+.65*gr));diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.86,.9,.8),gr);float nr=1.-smoothstep(45.,170.,length(vW-cameraPosition));if(nr>0.){vec3 o=diffuseColor.rgb;vec2 p=vW.xz;float wob=(nn-.5)*.07,hi=max(max(o.r,o.g),o.b);float ge=1.-smoothstep(.86,.92,max(o.r,o.b)/max(o.g,.001)+wob),be=(1.-smoothstep(.56,.62,o.g/max(o.r,.001)+wob))*(1.-ge),bl=smoothstep(1.15,1.3,o.b/max(o.r,.001));vec2 px=fwidth(p);float aa=max(px.x,px.y);float b1=ns(p*vec2(9.,2.3)),b2=ns(p*vec2(2.1,8.)+7.),b3=ns(p*17.);vec3 gc=mix(vec3(.085,.17,.03),vec3(.29,.42,.1),clamp(ns(p*.35)*.45+(b1*b2*.9+b3*.35)*(1.-smoothstep(.1,.5,aa))+.18*smoothstep(.1,.5,aa),0.,1.));vec2 bp=p/vec2(.75,.375);bp.x+=.5*mod(floor(bp.y),2.);vec2 bi=floor(bp),bf=abs(fract(bp)-.5);float bj=1.-smoothstep(.5-.05-aa*1.5,.5-.02,max(bf.x-.02,bf.y-.0));vec3 bc=mix(vec3(.3,.11,.075),vec3(.5,.22,.15),h2(bi));bc=mix(mix(vec3(.3,.22,.17),bc,bj),vec3(.4,.165,.11),smoothstep(.12,.4,aa));vec2 tp=p/vec2(3.,1.5);tp.x+=.5*mod(floor(tp.y),2.);vec2 tf=abs(fract(tp)-.5);float tj=max(smoothstep(.488-aa*.4,.497,tf.x),smoothstep(.476-aa*.8,.494,tf.y));vec3 tc=mix(vec3(.47,.43,.365),vec3(.6,.56,.49),h2(floor(tp)))*(.9+.2*ns(p*6.));tc=mix(tc,tc*.55,tj*(1.-smoothstep(.15,.6,aa)));tc=mix(tc,o,bl);diffuseColor.rgb=mix(o,mix(mix(tc,bc,be),gc,ge),nr);}'); }; return m; };
   // ground
   const [gx0, gz0] = site(0, 0), [gx1, gz1] = site(1893, 1631);
   const gp = new THREE.PlaneGeometry(gx1 - gx0, gz1 - gz0); gp.rotateX(-Math.PI / 2); const gm = add(gp, detail(new THREE.MeshStandardMaterial({ map: tex.site, roughness: .95 })), false); gm.position.set((gx0 + gx1) / 2, 0, (gz0 + gz1) / 2);
@@ -68,10 +71,10 @@ export function makeCampus(tex) {
   const rest = {}, whole = {}, floorsOf = {};
   for (const b in BLOCKS) {
     const all = mergeAll(build(b, false)); (all.dark ||= []); (all.taupe ||= []);
-    for (const [x0, z0, x1, z1] of wings(b)) { all.dark.push(boxG(x0 + 12, 0, z0 + 12, x1 - 12, BASE - 1, z1 - 12)); for (const fx of [.02, .5, .94]) for (const fz of [.12, .5, .9]) all.taupe.push(boxG(x0 + (x1 - x0) * fx, 0, z0 + (z1 - z0) * fz, x0 + (x1 - x0) * fx + 1.6, BASE - 1, z0 + (z1 - z0) * fz + 4)); }
+    for (const [x0, z0, x1, z1] of wings(b)) { { const g = boxG(x0 + 12, 0, z0 + 12, x1 - 12, BASE - 1, z1 - 12), u = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, (p.getX(i) + p.getZ(i)) / 24, p.getY(i) / (BASE - 1) / 4); (all.pane ||= []).push(g); solids.push([x0 + 12, z0 + 12, x1 - 12, z1 - 12, 0, 12, 'wall']); } for (const fx of [.02, .5, .94]) for (const fz of [.12, .5, .9]) { const px = x0 + (x1 - x0) * fx, pz = z0 + (z1 - z0) * fz; all.taupe.push(boxG(px, 0, pz, px + 1.6, BASE - 1, pz + 4)); solids.push([px, pz, px + 1.6, pz + 4, 0, 12, 'wall']); } }
     if (HERO[b] !== undefined) { const [c0, d0] = toLocal(1, 1023, 700), [c1, d1] = toLocal(1, 1245, 868); all.taupe.push(boxG(c0 + HERO[b], TOP, d0, c1 + HERO[b], TOP + 13, d1)); whole[b] = group(all); root.add(whole[b]); }
     else {
-      const core = BLOCKS[b][1]; if (core) { const [x0, z0] = site(core[0], core[1]), [x1, z1] = site(core[2], core[3]), wide = x1 - x0 > z1 - z0, e = 6; all.white.push(wide ? boxG(x0 + e, 0, z0 - 1, x1 - e, TOP + 3, z1 + 1) : boxG(x0 - 1, 0, z0 + e, x1 + 1, TOP + 3, z1 - e)); const mz = wide ? (z0 + z1) / 2 : (z0 + z1) / 2, hw = Math.max(4.2, (z1 - z0) * .32); for (const q of [-1, 1]) { const a = mz + q * hw; all.pane.push(paneBox(wide ? [x0 + e - .2, a - 1.7, x1 - e + .2, a + 1.7] : [(x0 + x1) / 2 + q * Math.max(4.6, (x1 - x0) * .32) - 1.7, z0 + e - .2, (x0 + x1) / 2 + q * Math.max(4.6, (x1 - x0) * .32) + 1.7, z1 - e + .2])); } for (let f = 1; f <= 12; f++) all.white.push(wide ? boxG(x0 + e - .5, floorY(f) - 1.1, z0, x1 - e + .5, floorY(f) + .3, z1) : boxG(x0, floorY(f) - 1.1, z0 + e - .5, x1, floorY(f) + .3, z1 - e + .5)); for (let f = 1; f <= 12; f++) for (let q = 0; q < 5; q++) { const y = floorY(f) + 3.6 + q * .7; all.metal.push(wide ? boxG(x0 + e - .15, y, (z0 + z1) / 2 - 3, x1 - e + .15, y + .36, (z0 + z1) / 2 + 3) : boxG((x0 + x1) / 2 - 3, y, z0 + e - .15, (x0 + x1) / 2 + 3, y + .36, z1 - e + .15)); } }
+      const core = BLOCKS[b][1]; if (core) { const [x0, z0] = site(core[0], core[1]), [x1, z1] = site(core[2], core[3]), wide = x1 - x0 > z1 - z0, e = 6; solids.push(wide ? [x0 + e, z0 - 1, x1 - e, z1 + 1, 0, 12, 'wall'] : [x0 - 1, z0 + e, x1 + 1, z1 - e, 0, 12, 'wall']); all.white.push(wide ? boxG(x0 + e, 0, z0 - 1, x1 - e, TOP + 3, z1 + 1) : boxG(x0 - 1, 0, z0 + e, x1 + 1, TOP + 3, z1 - e)); const mz = wide ? (z0 + z1) / 2 : (z0 + z1) / 2, hw = Math.max(4.2, (z1 - z0) * .32); for (const q of [-1, 1]) { const a = mz + q * hw; all.pane.push(paneBox(wide ? [x0 + e - .2, a - 1.7, x1 - e + .2, a + 1.7] : [(x0 + x1) / 2 + q * Math.max(4.6, (x1 - x0) * .32) - 1.7, z0 + e - .2, (x0 + x1) / 2 + q * Math.max(4.6, (x1 - x0) * .32) + 1.7, z1 - e + .2])); } for (let f = 1; f <= 12; f++) all.white.push(wide ? boxG(x0 + e - .5, floorY(f) - 1.1, z0, x1 - e + .5, floorY(f) + .3, z1) : boxG(x0, floorY(f) - 1.1, z0 + e - .5, x1, floorY(f) + .3, z1 - e + .5)); for (let f = 1; f <= 12; f++) for (let q = 0; q < 5; q++) { const y = floorY(f) + 3.6 + q * .7; all.metal.push(wide ? boxG(x0 + e - .15, y, (z0 + z1) / 2 - 3, x1 - e + .15, y + .36, (z0 + z1) / 2 + 3) : boxG((x0 + x1) / 2 - 3, y, z0 + e - .15, (x0 + x1) / 2 + 3, y + .36, z1 - e + .15)); } }
       for (const k in all) (rest[k] ||= []).push(...all[k]);
     }
   }
@@ -84,7 +87,7 @@ export function makeCampus(tex) {
   };
   const deckMeshes = (b, f) => floorsOf[b] ? floorsOf[b][f][1].children : [];
 
-  makeAmenities(root, site, { std, night, mats: { white: mW, taupe: mT, dark: mD } });
+  makeAmenities(root, site, { std, night, solids, detail, mats: { white: mW, taupe: mT, dark: mD } });
   // sculpture in the water garden
   { const [x, z] = site(1477, 506), l = []; for (let i = 0; i < 5; i++) { const g = new THREE.TorusGeometry(2.4 - i * .25, .7, 8, 20, 4.2); g.rotateY(i * 1.1); g.translate(x, 4 + i * 2, z); l.push(g); } add(mergeGeometries(l), std(0xb0803a, .35, { metalness: .8 })); }
   // trees
@@ -96,9 +99,10 @@ export function makeCampus(tex) {
   line(700, 1216, 860, 1216, 32, .6); line(900, 1216, 1110, 1216, 32, .6); line(1040, 850, 1040, 1000, 32, .7); line(1128, 850, 1128, 1000, 32, .6); line(1420, 430, 1540, 430, 40, .8); line(1420, 572, 1540, 572, 40, .8); line(1566, 420, 1566, 600, 38, .8); line(860, 430, 860, 590, 34, .7); line(950, 430, 950, 590, 34, .7);
   for (let i = 0; i < 26; i++) pts.push([1430 + rnd() * 310, 900 + rnd() * 450, 1 + rnd() * .5]);
   const blob = (r, y, d) => { const g = mergeVertices(new THREE.IcosahedronGeometry(r, 3).deleteAttribute('uv').deleteAttribute('normal')), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = V(p.getX(i), p.getY(i), p.getZ(i)), n = 1 + .16 * Math.sin(v.x * 1.9 + d) * Math.cos(v.z * 2.3 + d) + .09 * Math.sin(v.y * 4 + v.x * 3); p.setXYZ(i, v.x * n + Math.sin(d) * 2.2, v.y * n * .82 + y, v.z * n + Math.cos(d) * 2.2); } g.computeVertexNormals(); return g; };
-  const crown = clump(46, 5.6, 4.6, 14, 4.8, [[0, 0, 0, 1], [1.8, 2.4, .8, .8], [-1.6, -.6, 1.6, .85]]), heart = mergeGeometries([blob(3.4, 13.5, 0)]), trunk = new THREE.CylinderGeometry(.35, .6, 11, 6); trunk.translate(0, 5.5, 0);
-  const cm = new THREE.InstancedMesh(crown, leafMat(), pts.length), hm = new THREE.InstancedMesh(heart, std(0x2d421d, 1), pts.length), tm = new THREE.InstancedMesh(trunk, std(0x6d5540, .95), pts.length), C = new THREE.Color();
+  const crown = clump(46, 5.6, 4.6, 14, 4.8, [[0, 0, 0, 1], [1.8, 2.4, .8, .8], [-1.6, -.6, 1.6, .85]]), heart = mergeGeometries([blob(2.8, 13.5, 0)]), trunk = new THREE.CylinderGeometry(.35, .6, 11, 6); trunk.translate(0, 5.5, 0);
+  const cm = new THREE.InstancedMesh(crown, leafMat(), pts.length), hm = new THREE.InstancedMesh(heart, std(0x4b6a31, 1), pts.length), tm = new THREE.InstancedMesh(trunk, std(0x6d5540, .95), pts.length), C = new THREE.Color();
   pts.forEach(([x, y, s], i) => { const [a, b] = site(x, y), k = s * (.85 + rnd() * .3); M.compose(V(a, 0, b), Q.setFromAxisAngle(up, rnd() * 6.3), V(k, k * (.9 + rnd() * .3), k)); cm.setMatrixAt(i, M); tm.setMatrixAt(i, M); hm.setMatrixAt(i, M); cm.setColorAt(i, C.setHSL(.215 + rnd() * .06, .48 + rnd() * .14, .27 + rnd() * .12)); });
+  pts.forEach(([x, y]) => { const [a, b] = site(x, y); solids.push([a - .5, b - .5, a + .5, b + .5, 0, 9, 'trunk']); });
   for (const m of [cm, tm, hm]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m); }
   // palms on the pool deck
   const pp = []; for (let i = 0; i < 6; i++) pp.push([866 + i * 25, 913]); for (const p of [[1000, 850], [1000, 880], [920, 868], [955, 868], [830, 1002], [900, 1004], [960, 1004]]) pp.push(p);
@@ -106,5 +110,7 @@ export function makeCampus(tex) {
   const pt = new THREE.CylinderGeometry(.5, .8, 22, 8); pt.translate(0, 11, 0); const pc = new THREE.InstancedMesh(mergeGeometries(fr), std(0x5d8040, .8, { side: THREE.DoubleSide }), pp.length), pk = new THREE.InstancedMesh(pt, std(0x927a5e, .95), pp.length);
   pp.forEach(([x, y], i) => { const [a, b] = site(x, y), k = .85 + rnd() * .3; M.compose(V(a, 0, b), Q.setFromAxisAngle(up, rnd() * 6), V(k, k, k)); pc.setMatrixAt(i, M); pk.setMatrixAt(i, M); }); for (const m of [pc, pk]) { m.castShadow = true; m.frustumCulled = false; root.add(m); }
 
-  return { root, night, show, deckMeshes };
+  pp.forEach(([x, y]) => { const [a, b] = site(x, y); solids.push([a - .7, b - .7, a + .7, b + .7, 0, 20, 'trunk']); });
+  let gnd; const ground = () => { if (!gnd) { gnd = makeGround(solids, site); gnd.keep(...site(1206, 1100)); } return gnd; };
+  return { root, night, show, deckMeshes, ground };
 }
