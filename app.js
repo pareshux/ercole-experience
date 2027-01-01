@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildFlat, MATS, roomsOf, rectsOf, deckSpan, otherSpaces, toLocal, floorY, FH, BASE, CEIL } from './plan.js';
+import { vastuOf } from './vastu.js';
 import { makeCampus, BLOCKS, HERO, site } from './campus.js';
 import { SPOTS } from './amenities.js';
 import { MARKS } from './around.js';
@@ -129,7 +130,7 @@ const OUT = v => v === 'site' || v === 'block' || v === 'amen' || v === 'plan' |
 function size() { const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; frame(); }
 function frame() { // keep the subject clear of the panel
   const w = innerWidth, h = innerHeight; cam.fov = eye() ? (w < h ? 78 : 64) : NEAR() ? (w < h ? 68 : 50) : 38; cam.near = eye() ? .32 : 2;
-  if (eye()) cam.clearViewOffset(); else if (phone()) cam.setViewOffset(w, h, 0, h * .15, w, h); else cam.setViewOffset(w, h, Math.min(180, w * .14), 0, w, h); cam.updateProjectionMatrix(); poke(3);
+  if (eye()) cam.clearViewOffset(); else if (phone()) cam.setViewOffset(w, h, 0, h * (S.view === 'flat' && S.vastu ? .235 : .15), w, h); else cam.setViewOffset(w, h, Math.min(180, w * .14), 0, w, h); cam.updateProjectionMatrix(); poke(3);
 }
 function fly(pos, tgt, ms = 1500) { orb.enabled = false; if (calm) ms = 1; Object.assign(TR, { on: true, t0: performance.now(), ms, p0: cam.position.clone(), q0: orb.target.clone(), p1: pos, q1: tgt }); poke(); }
 const fit = d => { const a = innerWidth / innerHeight; return d * (a < 1 ? Math.min(2.1, 1.02 / a) : a < 1.3 ? 1.15 : 1); };
@@ -145,12 +146,13 @@ function poses() {
   if (S.view === 'block') { const t = V(cx, 74, cz); return [t.clone().add(V(...FROM[S.blk]).multiplyScalar(fit(.95))), t, 90, 800]; }
   if (S.view === 'plan') { const t = V(cx, y, cz), d = FROM[S.blk]; return [t.clone().add(V(d[0], d[1] > 200 ? d[1] : Math.max(40, d[1] * .5), d[2]).multiplyScalar(d[1] > 200 ? fit(.78) : phone() ? .9 : fit(.62))), t, 60, 700]; }
   if (S.view === 'floor') { const t = V(cx, y, S.top ? -2 : 0); return [t.clone().add(S.top ? V(0, 138, .4).multiplyScalar(fit(1)) : V(0, 108, 74).multiplyScalar(fit(1))), t, 45, 330]; }
-  const x = cx + (S.flat === 1 ? -25 : 25), t = V(x, y, S.top ? -2 : 0); return [t.clone().add(S.top ? V(0, 112, .4).multiplyScalar(phone() ? 2.05 : fit(1)) : V(S.flat === 1 ? -18 : 18, 82, 58).multiplyScalar(fit(.9))), t, 28, 260];
+  const x = cx + (S.flat === 1 ? -25 : 25), t = V(x, y, S.top ? -2 : 0); return [t.clone().add(S.top ? V(0, 112, .4).multiplyScalar(phone() ? (S.vastu ? 2.95 : 2.05) : fit(1)) : V(S.flat === 1 ? -18 : 18, 82, 58).multiplyScalar(fit(.9))), t, 28, 260];
 }
 const blink = async fn => { if (calm) return fn(); $('#fade').style.opacity = 1; await new Promise(r => setTimeout(r, 290)); await fn(); requestAnimationFrame(() => requestAnimationFrame(() => { $('#fade').style.opacity = 0; })); };
 
 async function go(view, o = {}) {
   const f1 = o.floor ?? S.floor, b1 = o.blk ?? S.blk; if (['floor', 'flat', 'walk', 'deck'].includes(view) && !furnished(b1, f1)) view = 'plan';
+  if (!['flat', 'walk', 'deck'].includes(view)) o = { ...o, vastu: false };
   unhint(); const my = ++token, was = S.view, wasIn = eye(); Object.assign(S, o, { view }); if (inside()) seen.add(S.blk + '-' + no(S.floor, S.flat));
   if (!OUT(view) && !(F(1) && F(2))) { toast('Opening the flat'); await new Promise(r => setTimeout(r, 30)); await getFlat(S.blk, 1); await getFlat(S.blk, 2); light(); if (my !== token) return; $('#toast').classList.remove('on'); }
   const nowIn = inside(); if (!OUT(view)) for (const v of [1, 2]) F(v).setFloor(S.floor);
@@ -176,8 +178,8 @@ async function go(view, o = {}) {
 }
 function aim(dx, dz, pitch) { walk.yaw = Math.atan2(-dx, -dz); walk.pitch = pitch; }
 const k2 = h => (h || '').match(/^#[a-p]-\d{3,4}-/)?.[0]; // moving between rooms of one flat is not a new step back
-function hash() { const n = no(S.floor, S.flat), k = '#' + S.blk.toLowerCase(), h = { site: '', amen: S.spot ? '#amenity-' + S.spot : '#amenities', ground: '#walk-' + S.spot, around: '#around', block: k, plan: k + '-' + S.floor, floor: k + '-' + S.floor, flat: k + '-' + n, walk: `${k}-${n}-${S.room}`, deck: `${k}-${n}-deck` }[S.view]; if ((h || '') === location.hash) return; const same = (k2(h) && k2(h) === k2(location.hash)) || (/^#walk-/.test(h) && /^#walk-/.test(location.hash)); try { history[same || TOUR.on ? 'replaceState' : 'pushState'](null, '', h || location.pathname + location.search); } catch { } }
-function fromHash() { const am = location.hash.match(/^#amenit(?:ies|y-(\w+))$/); const gw = location.hash.match(/^#walk-(\w+)$/); if (gw && SPOTS.some(s => s[0] === gw[1])) return go('ground', { spot: gw[1] }); if (location.hash === '#around') return go('around', { mark: null }); if (am) return go('amen', { spot: SPOTS.some(s => s[0] === am[1]) ? am[1] : null }); const m = location.hash.match(/^#([a-p])(?:-(\d+))?(?:-(\w+))?$/); if (!m) return false; const blk = m[1].toUpperCase(), n = +m[2] || 0; if (!n) return go('block', { blk }); if (n <= 12) return go('floor', { blk, floor: n }); const floor = Math.floor(n / 100), flat = n % 100; if (floor < 1 || floor > 12 || flat < 1 || flat > 2) return false; return go(m[3] === 'deck' ? 'deck' : m[3] ? 'walk' : 'flat', { blk, floor, flat, room: m[3] || null }); }
+function hash() { const n = no(S.floor, S.flat), k = '#' + S.blk.toLowerCase(), h = { site: '', amen: S.spot ? '#amenity-' + S.spot : '#amenities', ground: '#walk-' + S.spot, around: '#around', block: k, plan: k + '-' + S.floor, floor: k + '-' + S.floor, flat: k + '-' + n + (S.vastu ? '-vastu' : ''), walk: `${k}-${n}-${S.room}`, deck: `${k}-${n}-deck` }[S.view]; if ((h || '') === location.hash) return; const same = (k2(h) && k2(h) === k2(location.hash)) || (/^#walk-/.test(h) && /^#walk-/.test(location.hash)); try { history[same || TOUR.on ? 'replaceState' : 'pushState'](null, '', h || location.pathname + location.search); } catch { } }
+function fromHash() { const am = location.hash.match(/^#amenit(?:ies|y-(\w+))$/); const gw = location.hash.match(/^#walk-(\w+)$/); if (gw && SPOTS.some(s => s[0] === gw[1])) return go('ground', { spot: gw[1] }); if (location.hash === '#around') return go('around', { mark: null }); if (am) return go('amen', { spot: SPOTS.some(s => s[0] === am[1]) ? am[1] : null }); const m = location.hash.match(/^#([a-p])(?:-(\d+))?(?:-(\w+))?$/); if (!m) return false; const blk = m[1].toUpperCase(), n = +m[2] || 0; if (!n) return go('block', { blk }); if (n <= 12) return go('floor', { blk, floor: n }); const floor = Math.floor(n / 100), flat = n % 100; if (floor < 1 || floor > 12 || flat < 1 || flat > 2) return false; if (m[3] === 'vastu') return go('flat', { blk, floor, flat, vastu: true, top: true }); return go(m[3] === 'deck' ? 'deck' : m[3] ? 'walk' : 'flat', { blk, floor, flat, room: m[3] || null }); }
 
 // ---------- sizes: feet and inches as printed, or metres worked out from them
 const FT = /(\d+)'-(\d+)"|(\d+)'(?!-)/g, feet = (a, b, c) => c ? +c : +a + b / 12;
@@ -185,8 +187,10 @@ const size2 = t => S.metric ? t.replace(FT, (m, a, b, c) => (feet(a, b, c) * .30
 const sqft = n => S.metric ? (n * .092903).toFixed(1) + ' sq m' : n.toLocaleString('en-IN') + ' sq ft';
 const areaOf = t => { const m = [...t.matchAll(FT)].map(q => feet(q[1], q[2], q[3])); return m.length === 2 ? 'about ' + sqft(Math.round(m[0] * m[1])) : ''; };
 const dimG = new THREE.Group(), glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe2a93b, transparent: true, opacity: .42, depthTest: false })), dimM = new THREE.MeshBasicMaterial({ color: 0x7a1f22, depthTest: false, transparent: true }); glow.renderOrder = 9; scene.add(dimG);
+const dirIn = id => vastuOf(S.flat, S.blk).find(r => r.id === id);
+const WINDS = [['North', 0, -1], ['East', 1, 0], ['South', 0, 1], ['West', -1, 0]];
 function dims() { // measuring lines on the floor of the cutaway
-  dimG.clear(); if (S.view !== 'flat') return; const y = floorY(S.floor) + .2, R4 = rectsOf(S.flat, S.blk), bar = (a, b, c, d) => { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(c - a) || .14, .02, Math.abs(d - b) || .14), dimM); m.position.set((a + c) / 2, y, (b + d) / 2); m.renderOrder = 10; dimG.add(m); };
+  dimG.clear(); poke(3); if (S.view !== 'flat' || S.vastu) return; const y = floorY(S.floor) + .2, R4 = rectsOf(S.flat, S.blk), bar = (a, b, c, d) => { const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(c - a) || .14, .02, Math.abs(d - b) || .14), dimM); m.position.set((a + c) / 2, y, (b + d) / 2); m.renderOrder = 10; dimG.add(m); };
   for (const id in R4) { if (id === 'dining') continue; const q = R4[id], [a, b] = at(S.flat, q[0], q[1]), [c, d] = at(S.flat, q[2], q[3]), x0 = Math.min(a, c), x1 = Math.max(a, c), z = d - 1, x = S.flat === 1 ? x0 + 1 : x1 - 1; bar(x0, z, x1, z); bar(x0 + .07, z - .5, x0 + .07, z + .5); bar(x1 - .07, z - .5, x1 - .07, z + .5); bar(x, b, x, d); bar(x - .5, b + .07, x + .5, b + .07); bar(x - .5, d - .07, x + .5, d - .07); if (id === S.pick) { glow.scale.set(x1 - x0, 1, d - b); glow.position.set((x0 + x1) / 2, y - .05, (b + d) / 2); dimG.add(glow); } }
   poke(3);
 }
@@ -218,16 +222,22 @@ function ui() {
   }
   if (S.view === 'plan') { P.innerHTML = `${steps(2)}<h2>Floor ${S.floor} plan</h2>${planImg(I)}${I.area.map((a, i) => `<div class="flat"><b>${no(S.floor, i + 1)}</b><span>${sqft(a)} carpet</span><span>${I.type[i]}, ${flatLabel(S.blk, i)} side</span></div>`).join('')}${stepper('Change floor')}<p class="fine">${S.floor === 12 && penthouse(S.blk) ? 'The upper level belongs to the penthouse that starts on floor 11. ' : ''}Enlarge the plan to read every room size.</p>`; P.querySelector('.planimg').onclick = () => bigPlan(I.file); on(P, '.step button', d => go('floor', { floor: S.floor + +d.d, fast: 1 })); stepsOn(P); }
   if (S.view === 'floor') { P.innerHTML = `${steps(2)}<h2>Which flat?</h2>${[1, 2].map(v => `<button class="flat" data-v="${v}"><b>${no(S.floor, v)}</b>${stat(S.floor, v)}<span>${I.type[v - 1]}, ${v === 1 ? 'west' : 'east'} side</span><span>${sqft(I.area[v - 1])} carpet</span></button>`).join('')}${stepper('Change floor')}<div style="margin-top:10px">${seg('top', '3D view', 'Floor plan', S.top)}</div><button class="go alt" data-big>Open the full floor plan</button><p class="fine">Availability shown is an example.</p>`; on(P, '.flat', d => go('flat', { flat: +d.v, pick: null })); P.querySelector('[data-big]').onclick = () => bigPlan(I.file); on(P, '.step button', d => go('floor', { floor: S.floor + +d.d, fast: 1 })); segs(P); stepsOn(P); }
-  if (S.view === 'flat') {
+  if (S.view === 'flat' && S.vastu) {
+    const walkable = roomsOf(S.flat, S.blk, S.floor).map(r => r[0]);
+    P.innerHTML = `<h2>Vastu direction</h2><p>Flat ${n}. Tap a room to step inside.</p><div class="rooms sizes">${vastuOf(S.flat, S.blk).map(r => `<button data-v="${r.id}" ${walkable.includes(r.id) ? '' : 'disabled'}><i>${r.name}</i><span>${r.faces ? 'Faces ' : ''}${r.dir}</span></button>`).join('')}</div><button class="go alt" data-back>Room sizes</button><p class="fine">Each direction is read from the centre of the flat, with north taken from the site plan.</p>`;
+    on(P, '[data-v]:not([disabled])', d => go(d.v === 'deck' ? 'deck' : 'walk', { room: d.v })); P.querySelector('[data-back]').onclick = () => go('flat', { vastu: false, top: false, fast: 1 });
+  }
+  else if (S.view === 'flat') {
     const rs = roomsOf(S.flat, S.blk, S.floor);
-    P.innerHTML = `${steps(3)}<h2>Flat ${n}</h2><p>${I.type[S.flat - 1]}, ${sqft(I.area[S.flat - 1])} carpet, ${S.flat === 1 ? 'west' : 'east'} side of Block ${S.blk}</p><button class="go" data-a="walk">Walk inside</button><div class="two"><button class="go alt" data-a="deck">Balcony view</button><button class="go alt" data-a="ask">Enquire</button></div><div class="two" style="margin-top:14px">${seg('top', '3D', 'Plan', S.top)}${seg('unit', 'Feet', 'Metres', S.metric)}</div>
+    P.innerHTML = `${steps(3)}<h2>Flat ${n}</h2><p>${I.type[S.flat - 1]}, ${sqft(I.area[S.flat - 1])} carpet, ${S.flat === 1 ? 'west' : 'east'} side of Block ${S.blk}</p><button class="go" data-a="walk">Walk inside</button><button class="go alt" data-vz style="margin-top:8px">Vastu direction</button><div class="two"><button class="go alt" data-a="deck">Balcony view</button><button class="go alt" data-a="ask">Enquire</button></div><div class="two" style="margin-top:14px">${seg('top', '3D', 'Plan', S.top)}${seg('unit', 'Feet', 'Metres', S.metric)}</div>
     <div class="rooms sizes">${rs.map(r => `<button data-r="${r[0]}" class="${S.pick === r[0] ? 'on' : ''}"><i>${r[0] === 'deck' ? 'Deck' : r1(r)}</i><span>${size2(r[2])}<small>${areaOf(r[2])}</small></span></button>`).join('')}</div><button class="go alt" data-big>Open the full floor plan</button><p class="fine">Also: ${otherSpaces.map(size2).join('; ')}.</p><p class="fine">Areas by room are width times length. Furniture, finishes and ceiling height are illustrative.</p>`;
+    P.querySelector('[data-vz]').onclick = () => go('flat', { vastu: true, top: true, pick: null, fast: 1 });
     on(P, '[data-a]', d => d.a === 'ask' ? ask() : go(d.a, { room: d.a === 'walk' ? 'living' : 'deck' })); on(P, '[data-r]', d => { if (S.pick === d.r) return go(d.r === 'deck' ? 'deck' : 'walk', { room: d.r }); S.pick = d.r; const y = P.scrollTop; ui(); P.scrollTop = y; pins(); dims(); toast('Tap again to walk into this room'); }); P.querySelector('[data-big]').onclick = () => bigPlan(I.file); segs(P); stepsOn(P);
   }
   if (inside()) {
     const rs = F(S.flat).rooms, r = rs.find(r => r[0] === S.room), dk = S.view === 'deck', top = S.blk === 'M' ? 10 : 12;
-    T.innerHTML = `<div class="top"><div><h2>${dk ? `Deck, floor ${S.floor}` : r1(r)}</h2><p>${dk ? seenFrom() : `${size2(r[2])}, ${areaOf(r[2])}.`}</p></div><button class="x">Enquire</button></div>${dk ? stepper(`Floor ${S.floor}`) : ''}<div class="chips" ${dk ? 'style="margin-top:10px"' : ''}>${rs.map(q => `<button data-r="${q[0]}" class="${q[0] === S.room ? 'on' : ''}">${short(q)}</button>`).join('')}</div>${dk ? '<p class="osm">Map © OpenStreetMap contributors. Heights estimated, and some buildings are missing.</p>' : ''}`;
-    on(T, '.x', ask); on(T, '[data-r]', d => go(d.r === 'deck' ? 'deck' : 'walk', { room: d.r, keep: 1 })); on(T, '.step button', d => go('deck', { floor: S.floor + +d.d, lift: 1 })); if (dk && S.floor >= top) T.querySelector('[data-d="1"]').disabled = true; const c = T.querySelector('.chips'), b = T.querySelector('.chips .on'); if (b) c.scrollLeft = b.offsetLeft - c.clientWidth / 2 + b.offsetWidth / 2;
+    T.innerHTML = `<div class="top"><div><h2>${dk ? `Deck, floor ${S.floor}` : r1(r)}</h2><p>${dk ? seenFrom() : S.vastu && dirIn(r[0]) ? `${dirIn(r[0]).dir} of the flat. ${size2(r[2])}.` : `${size2(r[2])}, ${areaOf(r[2])}.`}</p></div><button class="x">Enquire</button></div>${dk ? stepper(`Floor ${S.floor}`) : ''}<div class="chips" ${dk ? 'style="margin-top:10px"' : ''}>${dk ? '' : `<button data-vz class="${S.vastu ? 'on' : ''}" aria-pressed="${!!S.vastu}">Vastu</button>`}${rs.map(q => `<button data-r="${q[0]}" class="${q[0] === S.room ? 'on' : ''}">${short(q)}</button>`).join('')}</div>${dk ? '<p class="osm">Map © OpenStreetMap contributors. Heights estimated, and some buildings are missing.</p>' : ''}`;
+    on(T, '.x', ask); T.querySelector('[data-vz]')?.addEventListener('click', () => { S.vastu = !S.vastu; ui(); pins(); dims(); poke(3); }); on(T, '[data-r]', d => go(d.r === 'deck' ? 'deck' : 'walk', { room: d.r, keep: 1 })); on(T, '.step button', d => go('deck', { floor: S.floor + +d.d, lift: 1 })); if (dk && S.floor >= top) T.querySelector('[data-d="1"]').disabled = true; const c = T.querySelector('.chips'), b = T.querySelector('.chips [data-r].on'); if (b) c.scrollLeft = b.offsetLeft - c.clientWidth / 2 + b.offsetWidth / 2;
   }
 }
 // ---------- what is around, and what a deck can really see past the other towers
@@ -246,7 +256,7 @@ function deckMarks() { const r = F(S.flat).rooms.find(q => q[0] === 'deck'), [x,
 function seenFrom() { const d = deckMarks(); return `Faces ${d.dir}. ${d.list.length ? 'Past the towers you look towards ' + d.list.sort((a, b) => far(a) - far(b)).slice(0, 3).map(m => `${m[0]} (${kmOf(m)})`).join(', ') + '.' : 'The other towers fill the long view from here.'}`; }
 function bigPlan(f) { const d = $('#big'), i = $('#bigimg'); $('#bigT').textContent = `Block ${S.blk}, floor ${S.floor}`; i.src = `plans/${f}.webp`; i.className = ''; d.showModal(); }
 $('#bigimg').onclick = e => { const i = e.target, w = $('#bigwrap'), r = i.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; i.classList.toggle('zoom'); w.scrollLeft = x * i.scrollWidth - w.clientWidth / 2; w.scrollLeft = x * i.getBoundingClientRect().width - w.clientWidth / 2; w.scrollTop = y * i.getBoundingClientRect().height - w.clientHeight / 2; };
-const r1 = r => r[1], short = r => ({ bed1: 'Main bedroom', bed2: 'North bedroom', bed3: S.flat === 1 ? 'West bedroom' : 'East bedroom', bed4: 'Corner bedroom', bath1: 'Bathroom', deck: 'Deck', living: 'Living' }[r[0]] || r[1]);
+const r1 = r => r[0] === 'bed3' && S.flat === 2 ? 'Bedroom, east side' : r[1], short = r => ({ bed1: 'Main bedroom', bed2: 'North bedroom', bed3: S.flat === 1 ? 'West bedroom' : 'East bedroom', bed4: 'Corner bedroom', bath1: 'Bathroom', deck: 'Deck', living: 'Living' }[r[0]] || r[1]);
 let tt; function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 2600); }
 function ask() {
   const n = no(S.floor, S.flat), I = floorInfo(S.blk, S.floor), s = [...seen].filter(x => x !== S.blk + '-' + n), t = `Hello, I am interested in flat ${n}, Block ${S.blk}, ${NAME}.\n\n${I.type[S.flat - 1]}, ${I.area[S.flat - 1]} sq ft carpet, floor ${S.floor}.${s.length ? `\nI also toured: ${s.join(', ')}.` : ''}\n\nPlease share the price and a time for a site visit.`;
@@ -273,7 +283,7 @@ function nextRooms() { // rooms you could walk to in a straight line from here
   }
   return out;
 }
-let PIN = []; const pin = (p, cls, t, f, sub) => { const b = document.createElement(f ? 'button' : 'div'); b.className = 'pin ' + cls; b.textContent = t; if (sub) { const q = document.createElement('small'); q.textContent = sub; b.append(q); } if (f) b.onclick = f; $('#pins').append(b); PIN.push([b, p]); };
+let PIN = []; const pin = (p, cls, t, f, sub) => { const b = document.createElement(f ? 'button' : 'div'); b.className = 'pin ' + cls; b.textContent = t; if (sub) { const q = document.createElement('small'); q.textContent = sub; b.append(q); } if (f) b.onclick = f; $('#pins').append(b); PIN.push([b, p]); return b; };
 function pins() {
   $('#pins').replaceChildren(); PIN = [];
   if (S.view === 'site') {
@@ -286,11 +296,14 @@ function pins() {
   $('#pins').classList.toggle('mv', eye() && !!walk.path);
   if (S.view === 'amen') for (const s of SPOTS) if (s[0] !== S.spot) { const [x, z] = site(...s[3]); pin(V(x, 14, z), 'am', s[1], () => go('amen', { spot: s[0] })); }
   if (S.view === 'floor') for (const v of [1, 2]) { const [x, z] = at(v, 700, 700); pin(V(x, floorY(S.floor) + 10, z), 'bl on', no(S.floor, v), () => go('flat', { flat: v, pick: null })); }
-  if (S.view === 'flat') for (const r of F(S.flat).rooms) { if (r[0] === 'bath1' && phone() && S.pick !== 'bath1') continue; const [x, z] = at(S.flat, ...r[3]); pin(V(x, floorY(S.floor) + 1, z), 'rm' + (S.pick === r[0] ? ' on' : ''), phone() ? short(r).replace('bedroom', 'bed') : short(r), () => go(r[0] === 'deck' ? 'deck' : 'walk', { room: r[0] }), r[0] === 'deck' && r[2].length > 14 ? size2(r[2].split(/,| and/)[0]) : size2(r[2])); }
+  if (S.view === 'flat' && S.vastu) { const walkable = F(S.flat).rooms.map(r => r[0]); for (const r of vastuOf(S.flat, S.blk)) { if (phone() && /^b\d/.test(r.id)) continue; const [x, z] = at(S.flat, ...r.p); pin(V(x, floorY(S.floor) + 1, z), 'rm' + (r.id === 'door' ? ' on' : ''), phone() ? r.short : r.name, walkable.includes(r.id) ? () => go(r.id === 'deck' ? 'deck' : 'walk', { room: r.id }) : null, (r.faces ? 'Faces ' : '') + r.dir); } for (const [t, x, y] of [['N', 701, 235], ['E', 1062, 815], ['S', 701, 1352], ['W', 340, 815]]) { const [a, b] = at(S.flat, S.flat === 2 && x !== 701 ? 1402 - x : x, y); pin(V(a, floorY(S.floor) + 1, b), 'wind', t); } }
+  else if (S.view === 'flat') for (const r of F(S.flat).rooms) { if (r[0] === 'bath1' && phone() && S.pick !== 'bath1') continue; const [x, z] = at(S.flat, ...r[3]); pin(V(x, floorY(S.floor) + 1, z), 'rm' + (S.pick === r[0] ? ' on' : ''), phone() ? short(r).replace('bedroom', 'bed') : short(r), () => go(r[0] === 'deck' ? 'deck' : 'walk', { room: r[0] }), r[0] === 'deck' && r[2].length > 14 ? size2(r[2].split(/,| and/)[0]) : size2(r[2])); }
+  if (S.vastu && (S.view === 'walk' || S.view === 'deck')) for (const [t, x, z] of WINDS) pin(V(cam.position.x + x * 30, cam.position.y, cam.position.z + z * 30), 'wind', t).dir = [x, z];
 }
 const tv = V(0, 0, 0); function placePins() {
   const L = [];
   for (const [b, p] of PIN) {
+    if (b.dir) p.set(cam.position.x + b.dir[0] * 30, cam.position.y + 1.5, cam.position.z + b.dir[1] * 30); // a compass on the horizon
     tv.copy(p).project(cam); const o = { b, x: (tv.x + 1) / 2 * innerWidth, y: (1 - tv.y) / 2 * innerHeight };
     b.style.visibility = tv.z < 1 && !(o.y < 78 && b.classList.contains('lm')) && !(S.spot && S.view === 'amen' && p.distanceTo(cam.position) > 330) ? 'visible' : 'hidden';
     if (b.style.visibility === 'visible' && (/\b(rm|lm|am|hop)\b/.test(b.className))) { o.w = b._w ||= b.offsetWidth; o.h = b._h ||= b.offsetHeight; }
